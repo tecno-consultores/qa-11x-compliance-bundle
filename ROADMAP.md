@@ -6,6 +6,7 @@
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](ROADMAP.es.md)
 
 **Project:** `qa-11x-compliance-bundle` (`tecno-consultores/qa-11x-compliance-bundle`)  
+**Ecosystem Control Plane:** [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem)  
 **Architecture:** Pure Python 3.15 stdlib compliance bundler (`dependencies = []`) + offline Rule Zero Docker wrapper (`0` source-code packaging, `100%` local sovereignty under `QA-GIT-GATE-01`)
 
 > **LIVING ROADMAP POLICY (Pattern A — Standard QA-11X):**
@@ -31,7 +32,7 @@
 - [ ] Upgrade `oscal_builder.py` to NIST OSCAL `1.1.3` emitting valid `back-matter.resources[]` (deterministic UUIDv5 resources with SHA-256 `hashes` resolving `import-ap.href` and referencing collected evidence artifacts cleanly in pure stdlib).
 - [ ] Align SARIF v2.1.0 ingestion (`_collect_sarif_specs.py`) to the unified 4-level ecosystem profile (`R6`: `CRITICAL|HIGH|MEDIUM|LOW`, precedence `result.properties.severity > security-severity > rule.properties > level`, ignoring `status: "rejected"` suppressions) and scope `traceability.py` so CALM controls link only to matched controls/requirements instead of binding every CALM control to every `REQ-NNN`.
 - [ ] Harden offline privacy and verification: migrate temp-file writes in `_security.py` and `archive.py` from predictable `.tmp.<pid>` to `tempfile.mkstemp`, expand `SEC-06` `redact_text` (`npm_`, Slack `xoxb-`, Azure SAS tokens), and extend `verify_bundle` to verify `.tar.gz` archives directly, multi-line JSONL in `provenance.intoto.jsonl`, and complete subject coverage against `bundle-manifest.json`.
-- [ ] Align `README.md` / `README.es.md` scope wording strictly to implemented control mappings (DISA ASD STIG V6R5 + OWASP ASVS 5.0) and register `"ROADMAP.md": "enabled"` in `.qa-11x.json`.
+- [ ] Author `APPROVED` EARS feature specification (`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`), upgrade `.qa-11x.json` to `tier: "enterprise"` (`"ROADMAP.md": "enabled"`), align `README.{md,es.md}` scope strictly to DISA ASD STIG V6R5 + OWASP ASVS 5.0, fix `10` stale `github.com/sinfallas/qa-11x-*` links → `tecno-consultores/*`, synchronize the unified `10`-repo Ecosystem block, add a prominent top callout clarifying standalone usage (cloned separately or installed via `.deb`, never vendored into user repos, zero PyPI / zero new Docker image, offline `--repo :ro`), and use `readlink -f` in `scripts/compliance-bundle.sh` for dual-mode Git-clone / `/usr/share/qa-11x-compliance-bundle/` execution.
 - [ ] Build the embedded offline laboratory under `tests/lab/` (`fixtures/{virgin,nominal,degraded}`, adversarial tampering/snippet-leak mutants, `verify_lab.py`) and wire `make qa-lab` (`< 60s`, `--network none`, bit-for-bit double-build determinism + zero source-code assertion + `R5`/`R6`).
 
 ---
@@ -41,7 +42,7 @@
 - [ ] Ingest `.agents/artifacts/ci_gate_result.json` (`schema_version: "1.0.0"` from `qa-11x-ci-adapters`) read-only under `SEC-PATH-01` as a structured OSCAL observation and `resolvedDependencies` entry in `provenance.intoto.jsonl`.
 - [ ] Add CycloneDX VEX (`vulnerabilities[]` in `sbom.cyclonedx.json` / `*.vex.cdx.json`) alongside OpenVEX v0.2.0 (`sbom/*.openvex.json` and `.openvex.json`), cross-correlating `not_affected` vs `affected` statements against SARIF findings and emitting structured OSCAL `risks[]` entries.
 - [ ] Emit a deterministic SLSA v1.1 Verification Summary Attestation (`https://slsa.dev/verification_summary/v1`) as a second JSONL record in `provenance.intoto.jsonl` and add a pure-stdlib offline NIST OSCAL `1.1.3` structural validator in `tests/`.
-- [ ] Add Python mutation testing target (`make qa-mutation`, `mutmut >= 80%` MSI) on `src/compliance_bundle/` inside `qa-python`.
+- [ ] Add Python mutation testing target (`make qa-mutation`, `mutmut >= 80%` MSI) on `src/compliance_bundle/` inside `qa-python`, and add local Rule Zero Debian/Ubuntu packaging target `make build-deb` (`dpkg-deb --build --root-owner-group`, `Architecture: all`, `Recommends: docker.io | docker-ce-cli`, `/usr/bin/qa-11x-compliance-bundle` → `/usr/share/qa-11x-compliance-bundle/`, plus `SHA256SUMS`) as an optional Linux distribution channel alongside Git cloning, verified via an offline `.deb` installation smoke test in Docker.
 
 ---
 
@@ -89,5 +90,5 @@
 - **`compliance-trestle` SDK, external PKI/Ed25519/Sigstore online signing & OSCAL POA&M generation:** Rejected to preserve pure Python 3.15 stdlib (`dependencies = []`), `100%` offline execution (`--network none`), and zero external PKI/transparency-log operational bloat.
 - **Full ISO 27001:2022, SOC 2 TSC & NIST SP 800-53 crosswalk catalogs:** Rejected as enterprise scope creep in `v0.2.0–v1.0.0`; `control_catalog.py` focuses exclusively on verified DISA ASD STIG V6R5 and OWASP ASVS 5.0 mappings.
 - **Bundling, uploading, or embedding source code or raw code snippets:** Permanently vetoed by QA-11X privacy invariants (`SEC-06`) and verified by adversarial mutants in `tests/lab/`.
-- **Cloud GRC uploads, remote CI publishing, or auto-`git push`:** Permanently vetoed by `QA-GIT-GATE-01`; all bundles remain local artifacts under operator control.
+- **Cloud GRC uploads, PyPI packaging, remote CI publishing, or auto-`git push`:** Permanently vetoed by `QA-GIT-GATE-01`; all bundles and optional `Architecture: all` `.deb` packages remain locally built artifacts under operator control.
 - **Separate `qa-11x-compliance-bundle-lab` repository:** Permanently rejected; all domain fixtures and negative mutants live inside `tests/lab/`.
