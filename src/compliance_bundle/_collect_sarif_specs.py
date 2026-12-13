@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+"""SARIF v2.1.0 and EARS specification collectors."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from compliance_bundle._models import (
+    EarsRequirement,
+    SarifEvidence,
+    SarifFinding,
+    SarifSuppression,
+    SourceDigest,
+    SpecEvidence,
+    as_dict,
+    as_list,
+    iter_contained_glob,
+)
+from compliance_bundle._security import (
+    ComplianceBundleError,
+    load_json_strict,
+    redact_text,
+    sha256_file,
+)
+
+SARIF_SEARCH_DIRS: tuple[Path, ...] = (
+    Path(".agents/artifacts"),
+    Path(".agents/.cache/sarif"),
+)
+SPECS_DIR_REL = Path("docs/specs/features")
+
+_LEVEL_TO_SEVERITY: dict[str, str] = {
+    "error": "HIGH",
+    "warning": "MEDIUM",
+    "note": "LOW",
+    "none": "INFO",
+}
+_VALID_SEVERITIES = frozenset({"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"})
+_SPEC_STATUS_RE = re.compile(r"^\s*[-*]?\s*\*{0,2}Status:\*{0,2}\s*([A-Za-z_-]+)", re.IGNORECASE)
+_REQ_BULLET_RE = re.compile(
+    r"^\s*[-*]\s*\*{0,2}(REQ-\d+)\*{0,2}(?:\s*`?\[(MUST|SHOULD|MAY)\]`)?[^:]*:\s*(.+)$"
+)
+_MATRIX_ROW_RE = re.compile(r"^\|\s*(REQ-\d+)\s*\|")
+_BACKTICK_RE = re.compile(r"`([^`]+)`")
+_CONTROL_REF_RE = re.compile(
+    r"\b(?:SEC-(?:CI-[A-Z0-9-]+|RSC-\d+|MOB-\d+|WS-[A-Z0-9-]+|PATH-\d+|\d+)"
+    r"|QA-[A-Z0-9]+(?:-[A-Z0-9]+)+|UI-11X-\d+)\b"
+)
+
+
+def _normalize_sarif_uri(raw_uri: str) -> str:
+    cleaned = raw_uri.replace("\\", "/").strip()
+    if cleaned.startswith("file://"):
+        cleaned = cleaned[7:]
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    return redact_text(cleaned or ".")
+
+
+def _resolve_sarif_severity(result: dict[str, Any]) -> str:
+    props = as_dict(result.get("properties"))
+    prop_sev = str(props.get("severity", "")).upper()
+    if prop_sev in _VALID_SEVERITIES:
+        return prop_sev
+    level = str(result.get("level", "warning")).lower()
+    return _LEVEL_TO_SEVERITY.get(level, "MEDIUM")
+
+
+def _extract_sarif_location(result: dict[str, Any]) -> tuple[str, int | None]:
+    locations = as_list(result.get("locations"))
+    if not locations:
+        return (".", None)
+    phys = as_dict(as_dict(locations[0]).get("physicalLocation"))
+    art = as_dict(phys.get("artifactLocation"))
+    region = as_dict(phys.get("region"))
+    raw_line = region.get("startLine")
+    line = int(raw_line) if isinstance(raw_line, int) and raw_line >= 1 else None
+    return (_normalize_sarif_uri(str(art.get("uri", "."))), line)
+
+
+def _extract_sarif_suppressions(result: dict[str, Any]) -> tuple[SarifSuppression, ...]:
+    entries: list[SarifSuppression] = []
+    for item in as_list(result.get("suppressions")):
+        if not isinstance(item, dict):
+            continue
+        entries.append(
+            SarifSuppression(
+                kind=str(item.get("kind", "inSource")),
+                status=str(item.get("status", "accepted")).lower(),
+                justification=redact_text(str(item.get("justification", ""))),
+            )
+        )
+    return tuple(entries)
+
+
+def _parse_sarif_result(result: dict[str, Any], source_rel: str) -> SarifFinding:
+    msg_obj = result.get("message")
+    raw_msg = msg_obj.get("text", "") if isinstance(msg_obj, dict) else str(msg_obj or "")
+    uri, line = _extract_sarif_location(result)
+    return SarifFinding(
+        rule_id=str(result.get("ruleId", "UNKNOWN")).strip() or "UNKNOWN",
+        severity=_resolve_sarif_severity(result),
+        message=redact_text(str(raw_msg)),
+        artifact_uri=uri,
+        start_line=line,
+        source_file=source_rel,
+        suppressions=_extract_sarif_suppressions(result),
+    )
+
+
+def _extract_run_findings(run: Any, source_rel: str) -> list[SarifFinding]:
+    return [
+        _parse_sarif_result(entry, source_rel)
+        for entry in as_list(as_dict(run).get("results"))
+        if isinstance(entry, dict)
+    ]
+
+
+def _parse_sarif_document(doc: Any, source_rel: str) -> list[SarifFinding]:
+    if not isinstance(doc, dict):
+        raise ComplianceBundleError(f"SARIF root must be an object: {source_rel}")
+    findings: list[SarifFinding] = []
+    for run in as_list(doc.get("runs")):
+        findings.extend(_extract_run_findings(run, source_rel))
+    return findings
+
+
+def _discover_sarif_files(repo_root: Path) -> list[tuple[str, Path]]:
+    root_real = repo_root.resolve()
+    discovered: dict[str, Path] = {}
+    for rel_dir in SARIF_SEARCH_DIRS:
+        for safe_file in iter_contained_glob(repo_root, rel_dir, "*.sarif"):
+            rel_posix = safe_file.relative_to(root_real).as_posix()
+            discovered.setdefault(rel_posix, safe_file)
+    return [(key, discovered[key]) for key in sorted(discovered)]
+
+
+def collect_sarif(repo_root: Path) -> SarifEvidence:
+    """Collect redacted SARIF v2.1.0 findings and suppressions from canonical paths."""
+    sources: list[SourceDigest] = []
+    findings: list[SarifFinding] = []
+    for rel_posix, safe_file in _discover_sarif_files(repo_root):
+        doc = load_json_strict(repo_root, rel_posix)
+        sources.append(SourceDigest(rel_posix, sha256_file(safe_file)))
+        findings.extend(_parse_sarif_document(doc, rel_posix))
+    findings.sort(
+        key=lambda item: (
+            item.rule_id,
+            item.severity,
+            item.artifact_uri,
+            item.start_line or 0,
+            item.source_file,
+        )
+    )
+    return SarifEvidence(source_files=tuple(sources), findings=tuple(findings))
+
+
+def _extract_matrix_tests(lines: list[str]) -> dict[str, tuple[str, ...]]:
+    refs: dict[str, tuple[str, ...]] = {}
+    for line in lines:
+        match = _MATRIX_ROW_RE.match(line.strip())
+        if not match:
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) >= 5:
+            refs[match.group(1)] = tuple(sorted(set(_BACKTICK_RE.findall(cells[4]))))
+    return refs
+
+
+def _extract_spec_status(lines: list[str]) -> str:
+    for line in lines[:25]:
+        match = _SPEC_STATUS_RE.match(line)
+        if match:
+            return match.group(1).upper()
+    return "UNKNOWN"
+
+
+def _parse_spec_file(rel_posix: str, text: str) -> list[EarsRequirement]:
+    lines = text.splitlines()
+    spec_status = _extract_spec_status(lines)
+    matrix_tests = _extract_matrix_tests(lines)
+    reqs: list[EarsRequirement] = []
+    for line in lines:
+        match = _REQ_BULLET_RE.match(line)
+        if not match:
+            continue
+        req_id = match.group(1)
+        priority = (match.group(2) or "MUST").upper()
+        body = redact_text(match.group(3).strip())
+        controls = tuple(sorted(set(_CONTROL_REF_RE.findall(body))))
+        reqs.append(
+            EarsRequirement(
+                req_id=req_id,
+                spec_file=rel_posix,
+                status=spec_status,
+                priority=priority,
+                summary=body[:240],
+                test_refs=matrix_tests.get(req_id, ()),
+                referenced_controls=controls,
+            )
+        )
+    return reqs
+
+
+def collect_specs(repo_root: Path) -> SpecEvidence:
+    """Collect EARS requirements from `docs/specs/features/*.spec.md`."""
+    root_real = repo_root.resolve()
+    sources: list[SourceDigest] = []
+    requirements: list[EarsRequirement] = []
+    for safe_file in iter_contained_glob(repo_root, SPECS_DIR_REL, "*.spec.md"):
+        rel_posix = safe_file.relative_to(root_real).as_posix()
+        text = safe_file.read_text(encoding="utf-8")
+        sources.append(SourceDigest(rel_posix, sha256_file(safe_file)))
+        requirements.extend(_parse_spec_file(rel_posix, text))
+    requirements.sort(key=lambda item: (item.spec_file, item.req_id))
+    return SpecEvidence(source_files=tuple(sources), requirements=tuple(requirements))
