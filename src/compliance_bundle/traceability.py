@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from dataclasses import dataclass
 from typing import Any
 
-from compliance_bundle.collectors import CollectedEvidence, EarsRequirement
+from compliance_bundle.collectors import CalmControl, CollectedEvidence, EarsRequirement
 
 CSV_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
 BLOCKING_SEVERITIES = frozenset({"CRITICAL", "HIGH"})
@@ -77,13 +78,37 @@ def _determine_row_verdict(req: EarsRequirement, blockers: int) -> str:
     return "PASS"
 
 
+def _calm_mentions_req(req_id: str, ctrl: CalmControl) -> bool:
+    pattern = re.compile(rf"\b{re.escape(req_id)}\b", re.IGNORECASE)
+    return bool(pattern.search(ctrl.description) or pattern.search(ctrl.name))
+
+
+def _calm_matches_requirement(req: EarsRequirement, ctrl: CalmControl) -> bool:
+    ctrl_id_up = ctrl.control_id.upper()
+    if ctrl_id_up in {cid.upper() for cid in req.referenced_controls}:
+        return True
+    if _calm_mentions_req(req.req_id, ctrl):
+        return True
+    summary_up = req.summary.upper()
+    return ctrl_id_up in summary_up or ctrl.control_key.upper() in summary_up
+
+
+def _matched_calm_control_ids(
+    req: EarsRequirement, calm_controls: tuple[CalmControl, ...]
+) -> tuple[str, ...]:
+    return tuple(
+        sorted({ctrl.control_id for ctrl in calm_controls if _calm_matches_requirement(req, ctrl)})
+    )
+
+
 def _build_row(
     req: EarsRequirement,
-    calm_controls: tuple[str, ...],
+    calm_controls: tuple[CalmControl, ...],
     blocker_counts: dict[str, int],
     commit_sha: str,
 ) -> TraceabilityRow:
-    linked = tuple(sorted(set(req.referenced_controls) | set(calm_controls)))
+    matched_calm = _matched_calm_control_ids(req, calm_controls)
+    linked = tuple(sorted(set(req.referenced_controls) | set(matched_calm)))
     blockers = sum(blocker_counts.get(cid.upper(), 0) for cid in linked)
     verdict = _determine_row_verdict(req, blockers)
     return TraceabilityRow(
@@ -98,11 +123,10 @@ def _build_row(
 
 
 def build_traceability_rows(evidence: CollectedEvidence) -> tuple[TraceabilityRow, ...]:
-    """Build deterministic traceability rows across all EARS requirements."""
-    calm_ids = tuple(sorted({ctrl.control_id for ctrl in evidence.calm.controls}))
+    """Build deterministic traceability rows with scoped CALM control matching."""
     blocker_counts = _active_blocker_counts(evidence)
     return tuple(
-        _build_row(req, calm_ids, blocker_counts, evidence.commit_sha)
+        _build_row(req, evidence.calm.controls, blocker_counts, evidence.commit_sha)
         for req in evidence.specs.requirements
     )
 

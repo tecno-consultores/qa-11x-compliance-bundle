@@ -10,7 +10,29 @@ All notable changes to **qa-11x-compliance-bundle** are documented in this file 
 ## [Unreleased]
 
 ### Added
+- **Approved EARS Feature Specification & FINOS CALM `1.2` Model:** Added [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`SPEC-COMPLIANCE-V020-V030`, `REQ-001`..`REQ-008`) and [`architecture/qa-11x-compliance-bundle.calm.json`](architecture/qa-11x-compliance-bundle.calm.json).
+- **Milestone 1 (`v0.2.0`) & Milestone 2 (`v0.3.0`) Capabilities (pure Python 3.15 stdlib, `dependencies = []`):**
+  - Read-only ingestion of `.agents/artifacts/ci_gate_result.json` (`schema_version: "1.0.0"`) as a structured OSCAL observation and `resolvedDependencies` entry in `provenance.intoto.jsonl` (`_collect_vex_ci.py`).
+  - CycloneDX VEX (`vulnerabilities[]`) and OpenVEX v0.2.0 (`.openvex.json`, `sbom/*.openvex.json`) cross-correlation against active SARIF findings emitted as deterministic NIST OSCAL `1.1.3` `risks[]` (`_oscal_vex.py`).
+  - Deterministic SLSA v1.1 Verification Summary Attestation (`https://slsa.dev/verification_summary/v1`) emitted as a second JSONL record in `provenance.intoto.jsonl` (`provenance.py`).
+  - Offline pure-stdlib NIST OSCAL `1.1.3` structural validator (`tests/oscal_validator.py`).
+  - Embedded offline laboratory (`tests/lab/{fixtures/{virgin,nominal,degraded},mutants,verify_lab.py}`) wired to `make qa-lab` (`< 60s`, `--network none`, bit-for-bit double-build determinism, zero source-code/secret leak sweep, Zero-Footprint).
+  - Offline mutation testing gate (`make qa-mutation`, `mutmut >= 80%` MSI inside `qa-python`).
+  - Local Rule Zero Debian/Ubuntu packaging target `make build-deb` (`packaging/deb/control.in`, `dpkg-deb --build --root-owner-group`, `Architecture: all`, `Recommends: docker.io | docker-ce-cli`, `/usr/bin/qa-11x-compliance-bundle` → `/usr/share/qa-11x-compliance-bundle/`, `dist/SHA256SUMS`, plus offline Docker installation smoke test).
 - Bilingual community governance files ([`CONTRIBUTING.md`](CONTRIBUTING.md) / [`CONTRIBUTING.es.md`](CONTRIBUTING.es.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) / [`CODE_OF_CONDUCT.es.md`](CODE_OF_CONDUCT.es.md)).
+
+### Changed
+- **NIST OSCAL `1.1.3` Upgrade (`oscal_builder.py`, `_oscal_vex.py`):** Upgraded from `1.1.2` to `1.1.3` with deterministic UUIDv5 `back-matter.resources[]` and SHA-256 hashes resolving `import-ap.href` and collected evidence artifacts; empty `findings`/`risks` omitted to comply with OSCAL `minItems >= 1`.
+- **`R1`/`R5`/`R6` Ecosystem Parity (`collectors.py`, `_collect_calm_supply.py`, `_collect_sarif_specs.py`, `_sarif_validate.py`):**
+  - `R1`: `pr_verdict_attestation.json` (`schema_version: 1`) accepts `manifest_sha256: string | null` while rejecting malformed non-null digests fail-closed.
+  - `R5`: Discovers both `sbom.cyclonedx.json` and `*.cdx.json` across `.` and `sbom/` plus `architecture/{calm.json,*.calm.json}`.
+  - `R6`: Unified 4-level SARIF v2.1.0 severity precedence (`CRITICAL|HIGH|MEDIUM|LOW`, `INFO -> LOW`, guarded finite float CVSS fallback, ignoring `status: "rejected"` suppressions).
+- **Scoped CALM Traceability (`traceability.py`):** FINOS CALM controls now link strictly to matching `REQ-NNN` controls/requirements instead of binding every CALM control to every requirement.
+- **Dual-Mode CLI Wrapper (`scripts/compliance-bundle.sh`, `100755`):** Adopted `readlink -f` for identical Git-clone and `/usr/share/qa-11x-compliance-bundle/` `.deb` execution and added direct `.tar.gz` `--bundle` support on `verify`.
+- **Enterprise Governance & Bilingual Docs (`.qa-11x.json`, `README.{md,es.md}`, `TESTING.{md,es.md}`, `ROADMAP.{md,es.md}`):** Upgraded `.qa-11x.json` to `tier: "enterprise"` (`"ROADMAP.md": "enabled"`), scoped README strictly to DISA ASD STIG V6R5 + OWASP ASVS 5.0, added top standalone-usage callout, fixed `10` stale `github.com/sinfallas/qa-11x-*` links → `tecno-consultores/*`, synchronized the unified `10`-repo Ecosystem table, and graduated Milestones 1 & 2 out of `ROADMAP.{md,es.md}`.
+
+### Security
+- **Privacy & Atomic Hardening (`_security.py`, `archive.py`, `_verify_bundle.py`, `_verify_archive.py`):** Migrated temp writes from predictable `.tmp.<pid>` to `tempfile.mkstemp` + `os.replace`; expanded `SEC-06` `redact_text` (`npm_`, Slack `xoxb-`, Azure SAS `sig=`); fail closed on forbidden SARIF source keys (`snippet`, `contextRegion`, `contents`, `rendered`) and path-traversal SARIF URIs (`SEC-PATH-01`); extended `verify_bundle` to verify `.tar.gz` archives directly (rejecting traversal/symlinks/hardlinks/duplicates without `tar.extractall`), validate multi-line JSONL provenance, enforce complete subject coverage against `bundle-manifest.json`, and reject unredacted `SEC-06` leaks fail-closed.
 
 ## [0.1.0] - 2026-12-13
 

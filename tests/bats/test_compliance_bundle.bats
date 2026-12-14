@@ -101,8 +101,18 @@ EOF
   export DOCKER_LOG_FILE="${log_file}"
 }
 
-@test "QA-GIT-MODE-01: compliance-bundle.sh is executable on disk" {
+@test "REQ-007 QA-GIT-MODE-01: compliance-bundle.sh is executable and resolves readlink -f symlinks" {
   [ -x "${SCRIPT}" ]
+  create_docker_shim
+  export PATH="${MOCK_BIN}:${PATH}"
+
+  local sym_dir="${BATS_TEST_TMPDIR}/usr-bin"
+  mkdir -p "${sym_dir}"
+  ln -s "${SCRIPT}" "${sym_dir}/qa-11x-compliance-bundle"
+
+  run "${sym_dir}/qa-11x-compliance-bundle" --version
+  assert_success
+  assert_output --partial "qa-11x-compliance-bundle 0.3.0"
 }
 
 @test "help and bare invocation exit 0 with usage" {
@@ -122,9 +132,10 @@ EOF
   assert_output --partial "Refusing to execute compliance-bundle.sh as root on host"
 }
 
-@test "fails cleanly when docker binary is missing, dir is missing, or unknown command is passed" {
+@test "fails cleanly when docker binary is missing, bundle is missing, or unknown command is passed" {
   local no_docker_bin="${BATS_TEST_TMPDIR}/no-docker-bin"
   mkdir -p "${no_docker_bin}"
+  ln -s "$(command -v readlink)" "${no_docker_bin}/readlink"
   ln -s "$(command -v dirname)" "${no_docker_bin}/dirname"
   ln -s "$(command -v basename)" "${no_docker_bin}/basename"
   run /usr/bin/env PATH="${no_docker_bin}" /bin/bash "${SCRIPT}" --version
@@ -138,6 +149,10 @@ EOF
   create_docker_shim
   export PATH="${MOCK_BIN}:${PATH}"
   run bash "${SCRIPT}" verify --bundle "${BATS_TEST_TMPDIR}/does-not-exist"
+  assert_failure
+  assert_output --partial "Bundle directory or archive not found"
+
+  run bash "${SCRIPT}" inspect --bundle "${BATS_TEST_TMPDIR}/does-not-exist"
   assert_failure
   assert_output --partial "Directory not found"
 }
@@ -171,13 +186,13 @@ EOF
   assert_output --partial "Unknown option for inspect"
 }
 
-@test "end-to-end build, inspect, verify, archive, secret hygiene, and tamper rejection" {
+@test "REQ-007 end-to-end build, inspect, directory and tar.gz verify, secret hygiene, and tamper rejection" {
   create_docker_shim
   export PATH="${MOCK_BIN}:${PATH}"
 
   run bash "${SCRIPT}" --version
   assert_success
-  assert_output --partial "qa-11x-compliance-bundle 0.1.0"
+  assert_output --partial "qa-11x-compliance-bundle 0.3.0"
 
   local sample_repo="${BATS_TEST_TMPDIR}/sample-repo"
   local out_dir="${BATS_TEST_TMPDIR}/bundle-out"
@@ -229,10 +244,16 @@ EOF
 
   run bash "${SCRIPT}" inspect --bundle "${out_dir}" --json
   assert_success
-  assert_output --partial '"oscal_version": "1.1.2"'
+  assert_output --partial '"oscal_version": "1.1.3"'
 
   COMPLIANCE_SIGNING_KEY="fake-bats-sign-key-0002" \
     run bash "${SCRIPT}" verify --bundle "${out_dir}" --require-signature --json
+  assert_success
+  assert_output --partial '"valid": true'
+
+  # Verify .tar.gz archive directly (REQ-004 / REQ-007)
+  COMPLIANCE_SIGNING_KEY="fake-bats-sign-key-0002" \
+    run bash "${SCRIPT}" verify --bundle "${arch_file}" --require-signature --json
   assert_success
   assert_output --partial '"valid": true'
 

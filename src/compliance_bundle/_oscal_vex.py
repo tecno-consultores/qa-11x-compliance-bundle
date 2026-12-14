@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+"""NIST OSCAL 1.1.3 back-matter resources, CI gate observation, and VEX risk builders."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from compliance_bundle._models import CiGateEvidence, CollectedEvidence, SarifFinding, VexStatement
+from compliance_bundle._security import deterministic_uuid, sha256_bytes
+
+ASSESSMENT_PLAN_HREF = "https://qa-11x.tecnoconsultores.net/assessment-plan/standard-11x/v1"
+
+_VEX_TO_OSCAL_RISK_STATUS: dict[str, str] = {
+    "affected": "open",
+    "under_investigation": "investigating",
+    "not_affected": "closed",
+    "fixed": "closed",
+}
+
+
+def _make_back_matter_resource(
+    uuid_val: str, title: str, description: str, rlink: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "uuid": uuid_val,
+        "title": title,
+        "description": description,
+        "rlinks": [rlink],
+    }
+
+
+def build_back_matter(
+    evidence: CollectedEvidence, root_seed: str
+) -> tuple[str, dict[str, str], dict[str, Any]]:
+    """Build deterministic OSCAL 1.1.3 `back-matter.resources[]` with SHA-256 hashes."""
+    ap_uuid = deterministic_uuid(f"{root_seed}:resource:assessment-plan")
+    ap_hash = sha256_bytes(
+        f"qa-11x-assessment-plan:{evidence.repo_name}:{evidence.commit_sha}".encode()
+    )
+    resources: list[dict[str, Any]] = [
+        _make_back_matter_resource(
+            ap_uuid,
+            "QA-11X Standard Assessment Plan Reference",
+            "Deterministic local-first QA-11X DevSecOps assessment plan anchor.",
+            {
+                "href": ASSESSMENT_PLAN_HREF,
+                "hashes": [{"algorithm": "SHA-256", "value": ap_hash}],
+            },
+        )
+    ]
+    resource_map: dict[str, str] = {}
+    for digest in evidence.all_source_digests():
+        res_uuid = deterministic_uuid(f"{root_seed}:resource:{digest.rel_path}")
+        resource_map[digest.rel_path] = res_uuid
+        resources.append(
+            _make_back_matter_resource(
+                res_uuid,
+                digest.rel_path,
+                f"Collected read-only QA-11X evidence artifact: {digest.rel_path}",
+                {
+                    "href": f"repo://{digest.rel_path}",
+                    "hashes": [{"algorithm": "SHA-256", "value": digest.sha256}],
+                },
+            )
+        )
+    return f"#{ap_uuid}", resource_map, {"resources": resources}
+
+
+def make_relevant_evidence(
+    rel_paths: tuple[str, ...], resource_map: dict[str, str]
+) -> list[dict[str, str]]:
+    """Build OSCAL `relevant-evidence[]` links referencing `back-matter.resources[]`."""
+    links: list[dict[str, str]] = []
+    for rel_path in sorted(set(rel_paths)):
+        res_uuid = resource_map.get(rel_path)
+        if res_uuid is not None:
+            links.append({"href": f"#{res_uuid}", "description": f"Evidence source: {rel_path}"})
+    return links
+
+
+def build_ci_gate_observation(
+    prefix: str,
+    ci_gate: CiGateEvidence,
+    timestamp: str,
+    resource_map: dict[str, str],
+) -> dict[str, Any]:
+    """Build structured OSCAL 1.1.3 observation for `.agents/artifacts/ci_gate_result.json`."""
+    desc = (
+        f"CI gate verdict={ci_gate.verdict} (provider={ci_gate.provider}, tier={ci_gate.tier}, "
+        f"blast_plan={ci_gate.blast_plan_tier}, exit_code={ci_gate.exit_code}, "
+        f"skipped={ci_gate.skipped_gates})."
+    )
+    obs: dict[str, Any] = {
+        "uuid": deterministic_uuid(f"{prefix}:obs:CI Verification Gate"),
+        "title": "CI Verification Gate (ci_gate_result.json)",
+        "description": desc,
+        "methods": ["EXAMINE", "TEST"],
+        "collected": timestamp,
+        "props": [
+            {"name": "schema-version", "value": ci_gate.schema_version},
+            {"name": "ci-provider", "value": ci_gate.provider},
+            {"name": "qa-11x-tier", "value": ci_gate.tier},
+            {"name": "ci-verdict", "value": ci_gate.verdict},
+            {"name": "ci-exit-code", "value": str(ci_gate.exit_code)},
+            {"name": "blast-plan-tier", "value": ci_gate.blast_plan_tier},
+            {"name": "skipped-gates", "value": str(ci_gate.skipped_gates)},
+            {"name": "graph-status", "value": ci_gate.graph},
+        ],
+    }
+    relevant = make_relevant_evidence((ci_gate.source_file,), resource_map)
+    if relevant:
+        obs["relevant-evidence"] = relevant
+    return obs
+
+
+def _finding_matches_vuln(finding: SarifFinding, vuln_id: str) -> bool:
+    if vuln_id == "UNKNOWN":
+        return False
+    if finding.rule_id.upper() == vuln_id:
+        return True
+    pattern = re.compile(rf"\b{re.escape(vuln_id)}\b", re.IGNORECASE)
+    return bool(pattern.search(finding.message))
+
+
+def _is_sarif_correlated(stmt: VexStatement, findings: tuple[SarifFinding, ...]) -> bool:
+    return any(
+        not finding.is_suppressed and _finding_matches_vuln(finding, stmt.vulnerability_id)
+        for finding in findings
+    )
+
+
+def _format_vex_description(stmt: VexStatement, correlated: bool) -> str:
+    corr_label = "correlated with active SARIF finding" if correlated else "no active SARIF match"
+    detail_suffix = f" Details: {stmt.detail}" if stmt.detail else ""
+    return (
+        f"VEX ({stmt.source_format}) classifies {stmt.vulnerability_id} as '{stmt.status}' "
+        f"({corr_label}).{detail_suffix}"
+    )
+
+
+def _format_vex_risk_entry(
+    seed: str,
+    stmt: VexStatement,
+    correlated: bool,
+    obs_uuid: str,
+) -> dict[str, Any]:
+    oscal_status = _VEX_TO_OSCAL_RISK_STATUS.get(stmt.status, "investigating")
+    justification = stmt.justification or "unspecified"
+    corr_flag = "true" if correlated else "false"
+    statement_text = (
+        f"{stmt.vulnerability_id} exploitability status is '{stmt.status}' "
+        f"(justification={justification}, source={stmt.source_file})."
+    )
+    return {
+        "uuid": deterministic_uuid(seed),
+        "title": f"{stmt.vulnerability_id} ({stmt.status})",
+        "description": _format_vex_description(stmt, correlated),
+        "statement": statement_text,
+        "status": oscal_status,
+        "props": [
+            {"name": "vulnerability-id", "value": stmt.vulnerability_id},
+            {"name": "vex-format", "value": stmt.source_format},
+            {"name": "vex-status", "value": stmt.status},
+            {"name": "vex-justification", "value": justification},
+            {"name": "sarif-correlated", "value": corr_flag},
+            {"name": "evidence-source", "value": stmt.source_file},
+        ],
+        "related-observations": [{"observation-uuid": obs_uuid}],
+    }
+
+
+def build_vex_risks(
+    prefix: str,
+    evidence: CollectedEvidence,
+    obs_uuid: str,
+) -> list[dict[str, Any]]:
+    """Build deterministic OSCAL 1.1.3 `risks[]` cross-correlating VEX statements and SARIF."""
+    risks: list[dict[str, Any]] = []
+    for idx, stmt in enumerate(evidence.supply_chain.vex_statements):
+        correlated = _is_sarif_correlated(stmt, evidence.sarif.findings)
+        seed = f"{prefix}:risk:{idx}:{stmt.vulnerability_id}:{stmt.source_file}:{stmt.status}"
+        risks.append(_format_vex_risk_entry(seed, stmt, correlated, obs_uuid))
+    return risks

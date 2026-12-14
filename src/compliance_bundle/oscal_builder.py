@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-"""NIST OSCAL v1.1.2 `assessment-results` deterministic builder."""
+"""NIST OSCAL v1.1.3 `assessment-results` deterministic builder."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from compliance_bundle import __version__
+from compliance_bundle._oscal_vex import (
+    build_back_matter,
+    build_ci_gate_observation,
+    build_vex_risks,
+    make_relevant_evidence,
+)
 from compliance_bundle._security import deterministic_uuid
 from compliance_bundle.collectors import (
     AttestationEvidence,
@@ -16,7 +22,7 @@ from compliance_bundle.collectors import (
 )
 from compliance_bundle.control_catalog import ControlMapping, lookup_control
 
-OSCAL_VERSION = "1.1.2"
+OSCAL_VERSION = "1.1.3"
 BASELINE_CONTROLS: tuple[str, ...] = ("QA-RULE-ZERO", "QA-GIT-GATE-01")
 
 
@@ -35,62 +41,101 @@ def _observation(
     }
 
 
+def _attach_relevant_evidence(
+    obs: dict[str, Any], rel_paths: tuple[str, ...], resource_map: dict[str, str]
+) -> dict[str, Any]:
+    relevant = make_relevant_evidence(rel_paths, resource_map)
+    if relevant:
+        obs["relevant-evidence"] = relevant
+    return obs
+
+
 def _build_attestation_observation(
-    prefix: str, att: AttestationEvidence | None, timestamp: str
+    prefix: str,
+    att: AttestationEvidence | None,
+    timestamp: str,
+    resource_map: dict[str, str],
 ) -> dict[str, Any]:
     if att is None:
         desc = "No pr_verdict_attestation.json found in workspace."
+        paths: tuple[str, ...] = ()
     else:
         desc = (
             f"Verified SHA-256 attestation ({att.verdict}, "
             f"gate={att.release_gate_decision}, hmac={att.hmac_status})."
         )
-    return _observation(prefix, "PR Verdict Attestation", desc, timestamp)
+        paths = (att.source_file,)
+    obs = _observation(prefix, "PR Verdict Attestation", desc, timestamp)
+    return _attach_relevant_evidence(obs, paths, resource_map)
 
 
 def _build_supply_chain_observation(
-    prefix: str, evidence: CollectedEvidence, timestamp: str
+    prefix: str,
+    evidence: CollectedEvidence,
+    timestamp: str,
+    resource_map: dict[str, str],
 ) -> dict[str, Any]:
     sc = evidence.supply_chain
-    vex_count = sc.openvex.statement_count if sc.openvex is not None else 0
+    vex_count = len(sc.vex_statements)
     fleet_desc = (
         f"{sc.fleet_lock.certified_images}/{sc.fleet_lock.total_images} certified images"
         if sc.fleet_lock is not None
         else "not present"
     )
-    return _observation(
+    obs = _observation(
         prefix,
-        "Supply Chain (CycloneDX SBOM, OpenVEX, Fleet Lock)",
-        f"SBOMs={len(sc.sboms)}, OpenVEX statements={vex_count}, fleet.lock={fleet_desc}.",
+        "Supply Chain (CycloneDX SBOM, VEX/OpenVEX, Fleet Lock)",
+        f"SBOMs={len(sc.sboms)}, VEX statements={vex_count}, fleet.lock={fleet_desc}.",
         timestamp,
     )
+    paths = tuple(item.rel_path for item in sc.source_digests())
+    return _attach_relevant_evidence(obs, paths, resource_map)
 
 
-def _build_observations(evidence: CollectedEvidence, timestamp: str) -> list[dict[str, Any]]:
+def _build_observations(
+    evidence: CollectedEvidence, timestamp: str, resource_map: dict[str, str]
+) -> list[dict[str, Any]]:
     prefix = f"{evidence.repo_name}:{evidence.commit_sha}:{timestamp}"
-    return [
-        _build_attestation_observation(prefix, evidence.attestation, timestamp),
-        _observation(
-            prefix,
-            "SARIF v2.1.0 Static Security Scan",
-            (
-                f"Ingested {len(evidence.sarif.source_files)} SARIF file(s) with "
-                f"{len(evidence.sarif.findings)} finding(s)."
+    sarif_paths = tuple(item.rel_path for item in evidence.sarif.source_files)
+    spec_calm_paths = tuple(
+        item.rel_path for item in (*evidence.specs.source_files, *evidence.calm.source_files)
+    )
+    observations = [
+        _build_attestation_observation(prefix, evidence.attestation, timestamp, resource_map),
+        _attach_relevant_evidence(
+            _observation(
+                prefix,
+                "SARIF v2.1.0 Static Security Scan",
+                (
+                    f"Ingested {len(evidence.sarif.source_files)} SARIF file(s) with "
+                    f"{len(evidence.sarif.findings)} finding(s)."
+                ),
+                timestamp,
             ),
-            timestamp,
+            sarif_paths,
+            resource_map,
         ),
-        _observation(
-            prefix,
-            "EARS Specs & FINOS CALM Architecture",
-            (
-                f"Collected {len(evidence.specs.requirements)} EARS requirement(s) and "
-                f"{len(evidence.calm.controls)} CALM control(s) across "
-                f"{len(evidence.calm.nodes)} node(s)."
+        _attach_relevant_evidence(
+            _observation(
+                prefix,
+                "EARS Specs & FINOS CALM Architecture",
+                (
+                    f"Collected {len(evidence.specs.requirements)} EARS requirement(s) and "
+                    f"{len(evidence.calm.controls)} CALM control(s) across "
+                    f"{len(evidence.calm.nodes)} node(s)."
+                ),
+                timestamp,
             ),
-            timestamp,
+            spec_calm_paths,
+            resource_map,
         ),
-        _build_supply_chain_observation(prefix, evidence, timestamp),
+        _build_supply_chain_observation(prefix, evidence, timestamp, resource_map),
     ]
+    if evidence.ci_gate is not None:
+        observations.append(
+            build_ci_gate_observation(prefix, evidence.ci_gate, timestamp, resource_map)
+        )
+    return observations
 
 
 def _control_props(mapping: ControlMapping, severity: str, source: str) -> list[dict[str, str]]:
@@ -190,8 +235,8 @@ def _build_findings(
     prefix = f"{evidence.repo_name}:{evidence.commit_sha}:{timestamp}"
     findings: list[dict[str, Any]] = []
     if evidence.attestation is not None:
-        att_obs_uuid = str(observations[0]["uuid"])
-        findings.append(_attestation_finding(prefix, evidence.attestation, att_obs_uuid))
+        att_obs = str(observations[0]["uuid"])
+        findings.append(_attestation_finding(prefix, evidence.attestation, att_obs))
     sarif_obs = str(observations[1]["uuid"])
     findings.extend(
         _sarif_finding_to_oscal(prefix, idx, item, sarif_obs)
@@ -215,11 +260,36 @@ def _collect_reviewed_control_ids(
 
 
 def build_oscal_assessment_results(evidence: CollectedEvidence, timestamp: str) -> dict[str, Any]:
-    """Build a deterministic NIST OSCAL v1.1.2 `assessment-results` document."""
+    """Build a deterministic NIST OSCAL v1.1.3 `assessment-results` document."""
     root_seed = f"oscal:{evidence.repo_name}:{evidence.commit_sha}:{timestamp}"
-    observations = _build_observations(evidence, timestamp)
+    prefix = f"{evidence.repo_name}:{evidence.commit_sha}:{timestamp}"
+    ap_href, resource_map, back_matter = build_back_matter(evidence, root_seed)
+    observations = _build_observations(evidence, timestamp, resource_map)
     findings = _build_findings(evidence, observations, timestamp)
+    risks = build_vex_risks(prefix, evidence, str(observations[3]["uuid"]))
     reviewed_ids = _collect_reviewed_control_ids(evidence, findings)
+
+    result_entry: dict[str, Any] = {
+        "uuid": deterministic_uuid(f"{root_seed}:result:0"),
+        "title": "QA-11X Automated DevSecOps Assessment",
+        "description": (
+            "Deterministic offline aggregation of QA-11X attestation, SARIF v2.1.0, "
+            "EARS specs, FINOS CALM architecture, CI gate results, and supply-chain VEX artifacts."
+        ),
+        "start": timestamp,
+        "end": timestamp,
+        "reviewed-controls": {
+            "control-selections": [
+                {"include-controls": [{"control-id": cid} for cid in reviewed_ids]}
+            ]
+        },
+        "observations": observations,
+    }
+    if findings:
+        result_entry["findings"] = findings
+    if risks:
+        result_entry["risks"] = risks
+
     return {
         "assessment-results": {
             "uuid": deterministic_uuid(f"{root_seed}:document"),
@@ -234,25 +304,8 @@ def build_oscal_assessment_results(evidence: CollectedEvidence, timestamp: str) 
                     {"name": "commit-sha", "value": evidence.commit_sha},
                 ],
             },
-            "import-ap": {"href": "#qa-11x-assessment-plan"},
-            "results": [
-                {
-                    "uuid": deterministic_uuid(f"{root_seed}:result:0"),
-                    "title": "QA-11X Automated DevSecOps Assessment",
-                    "description": (
-                        "Deterministic offline aggregation of QA-11X attestation, SARIF v2.1.0, "
-                        "EARS specs, FINOS CALM architecture, and supply-chain artifacts."
-                    ),
-                    "start": timestamp,
-                    "end": timestamp,
-                    "reviewed-controls": {
-                        "control-selections": [
-                            {"include-controls": [{"control-id": cid} for cid in reviewed_ids]}
-                        ]
-                    },
-                    "observations": observations,
-                    "findings": findings,
-                }
-            ],
+            "import-ap": {"href": ap_href},
+            "results": [result_entry],
+            "back-matter": back_matter,
         }
     }

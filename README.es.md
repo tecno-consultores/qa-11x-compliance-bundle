@@ -3,86 +3,114 @@
 
 # `qa-11x-compliance-bundle`
 
+> 🌐 **Idioma:** [🇬🇧 Read in English](README.md) · **Español (Espejo 1:1)**
+
 [![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-46b074.svg)](LICENSE)
-[![NIST OSCAL 1.1.2](https://img.shields.io/badge/Est%C3%A1ndar-NIST_OSCAL_1.1.2-22d3ee.svg)](#salidas-del-paquete)
+[![Tier: Enterprise](https://img.shields.io/badge/QA--11X-Enterprise-22d3ee.svg)](.qa-11x.json)
+[![NIST OSCAL 1.1.3](https://img.shields.io/badge/Est%C3%A1ndar-NIST_OSCAL_1.1.3-22d3ee.svg)](#salidas-del-paquete)
 [![Python 3.15 stdlib](https://img.shields.io/badge/Python-3.15_stdlib-0ea5e9.svg)](pyproject.toml)
-[![Ecosistema QA-11X](https://img.shields.io/badge/Ecosistema-QA--11X-46b074.svg)](https://github.com/tecno-consultores/qa-11x)
+[![Ecosistema QA-11X](https://img.shields.io/badge/Ecosistema-QA--11X-46b074.svg)](https://github.com/tecno-consultores/qa-11x-ecosystem)
 
 **Empaquetador local-first y criptográficamente verificable de Evidencia de Liberación para el ecosistema DevSecOps [QA-11X](https://github.com/tecno-consultores/qa-11x).**
 
-`qa-11x-compliance-bundle` consume los artefactos estructurados de seguridad, arquitectura y verificación ya generados por QA-11X — sin subir ni incrustar código fuente — y ensambla un **Paquete de Evidencia de Liberación (Release Evidence Bundle)** determinista y a prueba de manipulación, listo para auditorías **ISO 27001, SOC 2, banca/fintech y DISA STIG V6R5 / OWASP ASVS 5.0**.
+> **Modelo de Uso Independiente (Importante):**
+> - **Clonar o Instalar Aparte:** Clona `qa-11x-compliance-bundle` fuera de tus repositorios de aplicación o instala el paquete local Debian/Ubuntu `Architecture: all` (`make build-deb` → `/usr/bin/qa-11x-compliance-bundle` → `/usr/share/qa-11x-compliance-bundle/`). **Nunca incrustes ni copies esta herramienta dentro de repositorios de usuario.**
+> - **Cero PyPI y Cero Imagen Docker Nueva:** Biblioteca estándar pura de Python 3.15 (`dependencies = []`, sin paquete PyPI). Reutiliza sin modificaciones la imagen fijada `sinfallas/base-python-uv:3.15` bajo Rule Zero offline (`--network none --read-only --cap-drop=ALL`).
+> - **Ejecución Solo-Lectura sobre Objetivos:** Invoca desde tu copia independiente (o `/usr/bin/qa-11x-compliance-bundle` resuelto vía `readlink -f`) montando cualquier repositorio QA-11X en modo estrictamente solo-lectura (`--repo :ro`):
+>   `./scripts/compliance-bundle.sh build --repo ../mi-servicio --output ./out/release --archive`
 
-> 📖 English canonical version: [`README.md`](README.md)
+`qa-11x-compliance-bundle` consume los artefactos estructurados de seguridad, arquitectura y verificación ya generados por QA-11X — con estrictamente cero empaquetado de código fuente (`SEC-06`) — y ensambla un **Paquete de Evidencia de Liberación (Release Evidence Bundle)** determinista bit a bit y a prueba de manipulación, mapeado exclusivamente a controles **DISA ASD STIG V6R5** y **OWASP ASVS 5.0**.
 
 ---
 
-## Entradas Consumidas (Cero Empaquetado de Código Fuente)
+## Entradas Consumidas (Solo-Lectura, Cero Código Fuente)
 
 | Artefacto QA-11X | Rol en el Paquete de Evidencia |
 | :--- | :--- |
-| `.agents/artifacts/pr_verdict_attestation.json` | Verifica el SHA-256 canónico y la firma HMAC opcional (`generate_pr_verdict.py`), commit/tree SHA, cobertura diferencial y salud `BREAKER-42`. |
-| `.agents/artifacts/*.sarif` y `.agents/.cache/sarif/*.sarif` | Mapea hallazgos SARIF v2.1.0 y supresiones `qa-11x-ignore` hacia controles DISA STIG V6R5 / OWASP ASVS 5.0 (con redacción `SEC-06`, sin fragmentos de código). |
-| `docs/specs/features/*.spec.md` | Extrae requisitos EARS aprobados (`REQ-NNN`), estado y referencias a pruebas para trazabilidad de extremo a extremo. |
-| `architecture/*.calm.json` | Captura nodos, relaciones y controles arquitectónicos activos FINOS CALM. |
-| `sbom/*.cdx.json` y `.openvex.json` | Vincula la Lista de Materiales de Software (CycloneDX SBOM) y declaraciones de explotabilidad OpenVEX. |
-| `fleet.lock.json` *(opcional)* | Ancla los digests multi-arquitectura de Docker certificados por `qa-11x-fleet-sync`. |
+| `.agents/artifacts/pr_verdict_attestation.json` | Verifica `schema_version: 1`, SHA-256 canónico y HMAC opcional (`QA11X_ATTESTATION_KEY`), aceptando `manifest_sha256: string \| null` (`R1`). |
+| `.agents/{artifacts,.cache/sarif}/*.sarif` | Ingiere SARIF v2.1.0 bajo el perfil unificado de 4 niveles `R6` (`CRITICAL\|HIGH\|MEDIUM\|LOW`, `INFO -> LOW`, ignora `status: "rejected"`), rechazando fail-closed cualquier fragmento de código fuente (`snippet`, `contextRegion`, `contents`, `rendered`) y mapeando a DISA ASD STIG V6R5 / OWASP ASVS 5.0. |
+| `.agents/artifacts/ci_gate_result.json` *(opcional)* | Ingiere `schema_version: "1.0.0"` (`qa-11x-ci-adapters`) como observación estructurada OSCAL y ancla `resolvedDependencies` de proveniencia. |
+| `docs/specs/features/*.spec.md` | Extrae requisitos EARS (`REQ-NNN`), estado de aprobación y referencias a pruebas para trazabilidad acotada. |
+| `architecture/{calm.json,*.calm.json}` | Captura nodos, relaciones y controles FINOS CALM `1.2` vinculados estrictamente a requisitos `REQ-NNN` coincidentes. |
+| `{sbom.cyclonedx.json,*.cdx.json}` (`.` y `sbom/`) | Descubre SBOMs CycloneDX (`R5`) y extrae declaraciones CycloneDX VEX (`vulnerabilities[]`). |
+| `.openvex.json` y `sbom/*.openvex.json` | Analiza declaraciones OpenVEX v0.2.0 correlacionadas contra hallazgos SARIF hacia `risks[]` en OSCAL. |
+| `fleet.lock.json` / `dist/fleet.lock.json` *(opcional)* | Ancla digests multi-arquitectura certificados (`schema_version: "1.0"`) exportados por `qa-11x-fleet-sync`. |
 
 ---
 
 ## Salidas del Paquete
 
-Ejecutar `./scripts/compliance-bundle.sh build` genera un directorio determinista (y `.tar.gz` opcional con `mtime=0`, `uid=0`, `gid=0`) que contiene:
+Ejecutar `./scripts/compliance-bundle.sh build` genera un directorio determinista (y `.tar.gz` opcional con `mtime=0`) con `0` líneas de código fuente:
 
-1. **`oscal-assessment-results.json`** — Documento **NIST OSCAL v1.1.2 `assessment-results`** (`uuid` determinista UUIDv5 con `--timestamp`, `metadata`, `reviewed-controls`, `observations[]`, `findings[]` con mapeo STIG V6R5 / ASVS 5.0).
-2. **`traceability-matrix.json` y `traceability-matrix.csv`** — Matriz `REQ-NNN ↔ Control ↔ Evidencia ↔ Commit SHA` (CSV neutralizado contra inyección de fórmulas `=`, `+`, `-`, `@`, `\t`, `\r`).
-3. **`provenance.intoto.jsonl`** — Declaración in-toto v1 (`https://slsa.dev/provenance/v1`) con hashes SHA-256 de cada artefacto generado y sus entradas.
+1. **`oscal-assessment-results.json`** — **NIST OSCAL v1.1.3 `assessment-results`** con `back-matter.resources[]` UUIDv5 deterministas (hashes SHA-256 resolviendo `import-ap.href` y los artefactos de evidencia), `reviewed-controls`, `observations[]` (incluyendo `ci_gate_result.json`), `findings[]` (STIG V6R5 / ASVS 5.0) y `risks[]` correlacionados de CycloneDX/OpenVEX.
+2. **`traceability-matrix.json` y `traceability-matrix.csv`** — Matriz acotada `REQ-NNN ↔ Control ↔ Evidencia ↔ Commit SHA` (`schema_version: 1`, neutralizada contra inyección de fórmulas `=`, `+`, `-`, `@`, `\t`, `\r`).
+3. **`provenance.intoto.jsonl`** — JSONL determinista de 2 líneas in-toto Statement v1: (1) **SLSA Provenance v1** (`https://slsa.dev/provenance/v1`) con `resolvedDependencies` cubriendo todas las entradas incluido `ci_gate_result.json`, y (2) **SLSA v1.1 Verification Summary Attestation** (`https://slsa.dev/verification_summary/v1`).
 4. **`EXECUTIVE_AUDIT_REPORT.md`** — Resumen ejecutivo listo para auditoría (`PASS` / `CONDITIONAL` / `BLOCKED`) en inglés o español (`--lang en|es`).
-5. **`bundle-manifest.json`** — Manifiesto SHA-256 ordenado + sello HMAC-SHA256 opcional (`COMPLIANCE_SIGNING_KEY` vía variable de entorno, nunca en argv), verificable sin red con `./scripts/compliance-bundle.sh verify`.
+5. **`bundle-manifest.json`** — Manifiesto determinista `schema_version: 1` SHA-256 + sello HMAC-SHA256 opcional (`COMPLIANCE_SIGNING_KEY` vía env), verificable offline directamente sobre directorios o archivos `.tar.gz` con `./scripts/compliance-bundle.sh verify`.
 
 ---
 
 ## Rule Zero y Soberanía Local
 
-- **100% Local y Sin Red (`QA-GIT-GATE-01`):** Cero cargas a la nube, cero workflows de despliegue o publicación automática en GitHub Actions y nunca `git push` automático. CI ejecuta únicamente pruebas y linters.
-- **Cero Dependencias en el Host (`Rule Zero`):** Biblioteca estándar pura de Python 3.15 ejecutándose en Docker efímero no-root fijado por digest (`sinfallas/base-python-uv:3.15`, `--network none --cap-drop=ALL --read-only`).
+- **100% Local y Sin Red (`QA-GIT-GATE-01`):** Cero cargas a plataformas GRC en la nube, cero workflows remotos de publicación/despliegue en GitHub Actions y cero `git push` automático. CI ejecuta exclusivamente verificación en solo-lectura (`permissions: contents: read`, `persist-credentials: false`, acciones fijadas por SHA-40).
+- **Cero Dependencias en el Host (`Rule Zero`):** Stdlib puro Python 3.15 (`dependencies = []`) en Docker efímero no-root fijado por digest (`sinfallas/base-python-uv:3.15`, `--network none --read-only --cap-drop=ALL`, `0` `/var/run/docker.sock`).
+- **Privacidad e Integridad Atómica (`SEC-06` / `SEC-PATH-01`):** Escrituras atómicas vía `tempfile.mkstemp` + `os.replace`, redacción de secretos (`Bearer`, `npm_`, `xoxb-`, Azure SAS `sig=`, PEM, JWT, tokens cloud y rutas de usuario local), rechazo de claves JSON duplicadas y defensa fail-closed ante traversal en `.tar.gz`.
 
 ---
 
-## Inicio Rápido (100% Docker)
+## Inicio Rápido (100% Docker, Sin Red)
 
 ```bash
-# 1. Construir un Paquete de Evidencia de Liberación desde cualquier repo QA-11X local
+# 1. Construir un Paquete de Evidencia firmado + .tar.gz reproducible desde cualquier repo QA-11X
 ./scripts/compliance-bundle.sh build \
   --repo ../mi-servicio \
   --output ./out/release-v1.0.0 \
+  --timestamp 2026-12-14T12:00:00Z \
+  --archive \
   --lang es
 
-# 2. Verificar integridad criptográfica sin red (detecta alteraciones de 1 byte)
-./scripts/compliance-bundle.sh verify --bundle ./out/release-v1.0.0
+# 2. Verificar integridad criptográfica offline sobre directorio o .tar.gz directo (detecta 1 byte)
+./scripts/compliance-bundle.sh verify --bundle ./out/release-v1.0.0.tar.gz --json
 
-# 3. Inspeccionar metadatos resumidos del paquete
+# 3. Inspeccionar metadatos del paquete (OSCAL 1.1.3, risks, back-matter, SLSA v1/v1.1 VSA)
 ./scripts/compliance-bundle.sh inspect --bundle ./out/release-v1.0.0 --json
 
-# 4. Ejecutar suite completa de QA local (ruff CC<=5, mypy --strict, pytest >=95%, BATS + kcov)
-make qa-all
+# 4. Ejecutar suites QA, laboratorio embebido offline, mutación y empaquetado local .deb
+make qa-all       # ruff CC<=5, mypy --strict, radon Grado A, bandit, pytest >=95%, BATS+kcov >=95%
+make qa-lab       # laboratorio embebido offline (trimodal + mutantes, <60s, Zero-Footprint)
+make qa-mutation  # pruebas de mutación mutmut offline (MSI >= 80%)
+make build-deb    # paquete local Architecture: all .deb + dist/SHA256SUMS + smoke offline Docker
 ```
 
 ---
 
-## Ecosistema
+## Arquitectura y Compuerta de Calidad (Standard QA-11X Enterprise)
 
-- **[`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x)** — Blueprints, skills y servidor `@sinfallas/mcp-qa-11x` del Estándar QA-11X.
-- **[`sinfallas/qa-11x-fleet-sync`](https://github.com/sinfallas/qa-11x-fleet-sync)** — Verificador local de digests OCI y rotador atómico `@sha256:`.
-- **[`sinfallas/qa-11x-hub`](https://github.com/sinfallas/qa-11x-hub)** — Portal self-hosted de gobernanza multi-repositorio y atestaciones.
-- **[`sinfallas/qa-11x-ci-adapters`](https://github.com/sinfallas/qa-11x-ci-adapters)** — Adaptadores CI de solo-verificación para GitLab, Azure, Bitbucket y Forgejo.
-- **[`sinfallas/qa-11x-ui`](https://github.com/sinfallas/qa-11x-ui)** — Estudio visual MCP App (`SEP-1865`) en solo-lectura.
-- **[`sinfallas/qa-11x-bench`](https://github.com/sinfallas/qa-11x-bench)** — Observatorio reproducible de benchmarks agénticos A/B.
+- **Modelo de Arquitectura FINOS CALM:** [`architecture/qa-11x-compliance-bundle.calm.json`](architecture/qa-11x-compliance-bundle.calm.json)
+- **Especificación EARS Activa:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md)
+
+---
+
+## Ecosistema Oficial QA-11X (10 Repositorios)
+
+| Rol | Repositorio | Propósito | Canal(es) de Distribución |
+| :--- | :--- | :--- | :--- |
+| **Plano de Control** | [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) | Orden global de olas (`ROADMAP`), contratos compartidos (`CONTRACTS`), changelog y specs cross-repo | Git (`DOCS_ONLY` gobernanza) |
+| **Motor Core** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) *(local: `qa-testing-blueprints`)* | Blueprints Standard QA-11X (`15` stacks), `13` skills modulares, `20` tools MCP canónicas, `14` comandos CLI | `npmjs` (`@sinfallas/mcp-qa-11x`) + MCP Registry |
+| **Portal Público** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Portal oficial unificado de la suite QA-11X (SSG bilingüe, `/ecosystem/`, `/benchmarks/`, `llms.txt`) | Cloudflare Pages (`https://qa-11x.tecnoconsultores.net/`) |
+| **Lab Ground-Truth** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Banco de pruebas polyrepo multi-stack, runner A/B (`benchmarks/agentic/`) y E2E encadenado (`E2E-01`/`E2E-02`) | Clone Git local + Docker Rule Zero |
+| **Operaciones Fleet** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador local de digests OCI, certificador de contratos runtime y rotador atómico `@sha256:` (`33` imágenes) | Clone Git independiente + `.deb` (`Architecture: all`) |
+| **Adaptadores CI** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Plantillas CI de solo-verificación para GitLab CI Components, Azure DevOps, Bitbucket y Forgejo/Gitea | Git ref/SHA-40 (GitHub directo + espejo GitLab) |
+| **Cumplimiento** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Empaquetador determinista sin código fuente NIST OSCAL 1.1.3, trazabilidad e in-toto/SLSA v1.1 | Clone Git independiente + `.deb` (`Architecture: all`) |
+| **Hub Gobernanza** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Portal self-hosted multi-tenant FastAPI + PG17 RLS + WORM + KeyDB + Vue 3 (cero subida de código fuente) | Docker Compose + Docker Hub (`sinfallas/qa-11x-hub-{api,web}`) |
+| **Estudio Visual** | [`tecno-consultores/qa-11x-ui`](https://github.com/tecno-consultores/qa-11x-ui) | MCP App `SEP-1865` estrictamente solo-lectura (`< 2 MiB`, `1` herramienta visible al modelo) | `npmjs` (`@sinfallas/qa-11x-ui`) + MCP Registry |
+| **Benchmarks** | [`tecno-consultores/qa-11x-bench`](https://github.com/tecno-consultores/qa-11x-bench) | Validador estadístico `$0` offline (`pass^k`, IC bootstrap), registro versionado y `dist/leaderboard.json` | Clone Git local + alimenta `qa-11x-website` |
 
 ---
 
 ## Contribución y Comunidad
 
-- Lee [`CONTRIBUTING.es.md`](CONTRIBUTING.es.md) antes de proponer cambios o ejecutar validaciones locales.
+- Lee [`CONTRIBUTING.es.md`](CONTRIBUTING.es.md), [`TESTING.es.md`](TESTING.es.md), [`ROADMAP.es.md`](ROADMAP.es.md) y [`CHANGELOG.es.md`](CHANGELOG.es.md) antes de proponer cambios o ejecutar validaciones locales.
 - Todas las personas participantes deben cumplir nuestro [`CODE_OF_CONDUCT.es.md`](CODE_OF_CONDUCT.es.md) y reportar vulnerabilidades de forma privada mediante [`SECURITY.es.md`](SECURITY.es.md).
 
 ---

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+  "nodes": [
+    {
+      "unique-id": "lab-api",
+      "node-type": "service",
+      "name": "Lab API Service"
+    },
+    {
+      "unique-id": "lab-pg17",
+      "node-type": "database",
+      "name": "Lab PostgreSQL 17"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "rel-api-pg",
+      "protocol": "TLS",
+      "relationship-type": {
+        "connects": {
+          "source": { "node": "lab-api" },
+          "destination": { "node": "lab-pg17" }
+        }
+      }
+    }
+  ],
+  "controls": {
+    "rls-isolation": {
+      "description": "Forced RLS tenant isolation.",
+      "nodes": ["lab-pg17"],
+      "relationships": ["rel-api-pg"],
+      "requirements": [
+        {
+          "config": {
+            "control-id": "QA-PG17-RLS",
+            "name": "PostgreSQL 17 Forced RLS"
+          }
+        }
+      ]
+    }
+  }
+}

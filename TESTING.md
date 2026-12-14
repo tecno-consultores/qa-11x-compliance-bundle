@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores) -->
 
-# Testing Strategy & Scoreboard (`TESTING.md`) — `qa-11x-compliance-bundle` (`v0.1.0`)
+# Testing Strategy & Scoreboard (`TESTING.md`) — `qa-11x-compliance-bundle` (`v0.3.0`)
 
-- **QA-11X Tier:** `standard` (`tierConfirmedByUser: true` in `.qa-11x.json`)
-- **Stacks:** `python` (Python 3.15 pure stdlib) + `bash-scripts`
-- **Rule Zero:** 100% of linters, typecheckers, unit suites, and BATS/kcov suites run inside digest-pinned, non-root, offline (`network_mode: none`) ephemeral Docker containers serialized one container at a time (`QA_MAX_CONCURRENT_CONTAINERS=1`).
+- **QA-11X Tier:** `enterprise` (`tierConfirmedByUser: true` in `.qa-11x.json`)
+- **Stacks:** `python` (Python 3.15 pure stdlib, `dependencies = []`) + `bash-scripts`
+- **Active Feature Spec:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`REQ-001`..`REQ-008`)
+- **Rule Zero:** 100% of linters, typecheckers, unit suites, BATS/kcov, embedded lab, mutation gates, and Debian packaging smoke checks run inside digest-pinned, non-root, offline (`network_mode: none`) ephemeral Docker containers serialized one container at a time (`QA_MAX_CONCURRENT_CONTAINERS=1`).
 
-> 📖 Versión en español: [`TESTING.es.md`](TESTING.es.md)
+> 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](TESTING.es.md)
 
 ---
 
@@ -15,30 +16,36 @@
 
 | Command / Tool | Scope | Gate Threshold |
 | :--- | :--- | :--- |
-| `make qa-lint` / `run_ephemeral_qa(stage="lint")` | `ruff check`, `ruff format --check`, `mypy --strict`, `radon cc/mi`, `bandit`, `test -x`, `shellcheck -x`, `shfmt -i 2 -ci -d` | `0` errors, `CC <= 5`, Radon Grade `A`, `0` Bandit findings |
-| `make qa-unit` / `run_ephemeral_qa(stage="unit")` | `pytest --import-mode=importlib --cov=src/compliance_bundle --cov-branch` + `make qa-bats` | `>= 95.0%` line & branch coverage (`python.xml` + `bash.xml`) |
-| `make qa-bats` | `BATS-core` + rootless `kcov` (`cap_drop: [ALL]`, `no-new-privileges:true`) | `>= 95.0%` Bash line coverage (`0` skipped assertions) |
+| `make qa-lint` | `ruff check`, `ruff format --check`, `mypy --strict`, `radon cc/mi`, `bandit`, `test -x`, `shellcheck -x`, `shfmt -i 2 -ci -d` | `0` errors, `CC <= 5`, Radon Grade `A` (`MI >= 20.0`), `0` Bandit findings |
+| `make qa-unit` | `pytest --import-mode=importlib --cov=src/compliance_bundle --cov-branch --ignore=tests/lab` + `make qa-bats` | `>= 95.0%` Python line & branch coverage + `>= 95.0%` Bash coverage |
+| `make qa-bats` | `BATS-core` + rootless `kcov` (`cap_drop: [ALL]`, `no-new-privileges:true`) | `>= 95.0%` Bash line coverage (`readlink -f`, directory & `.tar.gz` verify) |
+| `make qa-lab` | Embedded offline lab `tests/lab/verify_lab.py` (trimodal + adversarial mutants) | `< 60s`, `--network none`, double-build determinism, `0` leaks, Zero-Footprint |
+| `make qa-mutation` | Offline `mutmut` mutation testing on `src/compliance_bundle/` inside `qa-python` | `>= 80.0%` Mutation Score Indicator (MSI) |
+| `make build-deb` | Local Rule Zero `dpkg-deb --build --root-owner-group` (`Architecture: all`) + `dist/SHA256SUMS` + offline Docker smoke test | `sha256sum -c`, `dpkg-deb --info/--contents`, `readlink -f`, `--help` PASS |
 | `make qa-all` | Full local verification (`qa-lint` + `qa-unit`) | `0` failures |
-| `make qa-clean` / `clean_workspace_11x` | Purges Level-1 technical caches while preserving reports and Docker images | Clean worktree |
+| `make qa-clean` | Purges Level-1 technical caches while preserving reports and Docker images | Clean worktree |
 
 ---
 
-## Trimodal Test Matrix & Reproducibility
+## Trimodal Matrix, Structural Validators & Adversarial Mutants
 
-1. **Virgin Fixture:** Minimal workspace with no SARIF, VEX, CALM, SBOM, specs, or attestation — verifies clean `CONDITIONAL` bundle output and valid OSCAL 1.1.2 baseline.
-2. **Nominal Fixture:** Complete QA-11X workspace with valid HMAC-signed `pr_verdict_attestation.json`, SARIF v2.1.0 (incl. suppressions and `SEC-06` secret redaction), EARS specs (`REQ-NNN`), FINOS CALM, CycloneDX SBOM, OpenVEX, and certified `fleet.lock.json` — verifies `PASS` verdict and zero source-code leakage.
-3. **Degraded Fixture:** Tampered HMAC/SHA-256 attestation, duplicate JSON keys, symlinks escaping workspace root (`SEC-PATH-01`), CSV formula injection (`=cmd|'/C calc'!A0`, `+`, `-`, `@`, `\t`, `\r`), missing/unexpected bundle files, and 1-byte tampered artifacts — verifies fail-closed rejection (`exit 1`).
-4. **Binary Reproducibility:** Two independent `build` runs with identical `--timestamp` produce bit-for-bit identical SHA-256 digests for `oscal-assessment-results.json`, `bundle-manifest.json`, `provenance.intoto.jsonl`, and `.tar.gz`.
-5. **Real Read-Only Smoke:** `./scripts/compliance-bundle.sh build --repo ../qa-testing-blueprints --output /tmp/qa11x-bundle-smoke` + `verify` against a real sibling QA-11X repository mounted `:ro`.
+1. **Virgin Fixture (`tests/lab/fixtures/virgin/`):** Minimal workspace with only `README.md` — verifies `CONDITIONAL` verdict, valid NIST OSCAL `1.1.3` (`back-matter.resources[]` resolving `import-ap.href`, empty `findings`/`risks` omitted), and `0` source code.
+2. **Nominal Fixture (`tests/lab/fixtures/nominal/`):** Complete QA-11X workspace covering `R1` (`manifest_sha256: null`), `R5` (`sbom.cyclonedx.json` + `architecture/{calm.json,service.calm.json}`), `R6` (4-level SARIF precedence + `INFO -> LOW` + ignored `status: "rejected"`), `ci_gate_result.json` (`1.0.0`), `dist/fleet.lock.json` (`1.0`), CycloneDX VEX + OpenVEX v0.2.0 `risks[]`, and 2-record SLSA v1 + SLSA v1.1 VSA `provenance.intoto.jsonl`.
+3. **Degraded Fixture (`tests/lab/fixtures/degraded/`):** Tampered `attestation_sha256`, SARIF containing forbidden `region.snippet` (`SEC-06`), duplicate JSON keys (`*.badjson`), unsupported `ci_gate_result.json` `schema_version`, and escaping symlink (`SEC-PATH-01`) — asserts fail-closed rejection (`rc != 0`).
+4. **Adversarial Mutants (`tests/lab/mutants/` + `tests/lab/verify_lab.py`):** Single-byte OSCAL bit-flip, forged `hmac_sha256`, missing provenance subject, `.tar.gz` path-traversal member (`../escape.txt`), double-build fixed-`--timestamp` determinism check, and whole-bundle `SEC-06` leak sweep (`Bearer`, `npm_`, `xoxb-`, Azure SAS `sig=`).
+5. **Offline NIST OSCAL `1.1.3` Structural Validator (`tests/oscal_validator.py`):** Pure Python 3.15 stdlib validator enforcing `oscal-version == "1.1.3"`, RFC 4122 UUIDs, ISO-8601 UTC timestamps, SHA-256 `back-matter.resources[]`, `#<uuid>` fragment resolution, `risk.status` enums, and `0` forbidden source keys.
 
 ---
 
-## Verified `v0.1.0` Scoreboard
+## Verified Release Scoreboard (`v0.3.0`)
 
-| Suite | Result | Coverage / Metric |
+| Suite | Gate Target | Coverage / Metric |
 | :--- | :---: | :--- |
-| Python Static (`ruff`, `mypy --strict`, `radon`, `bandit`) | **PASS** | `0` issues, `CC <= 5`, all modules Radon MI Grade `A` |
-| Bash Static (`shellcheck -x`, `shfmt -i 2 -ci -d`, `+x`) | **PASS** | `0` warnings, `QA-GIT-MODE-01` (`100755`) |
-| Python Unit (`pytest --cov-branch`) | **PASS** | `21/21` passed, **`97.13%`** line + branch coverage |
-| Bash Unit (`BATS-core` + rootless `kcov`) | **PASS** | `6/6` passed, **`100.00%`** (`145/145` lines) |
-| Sibling Repo Read-Only Smoke (`qa-testing-blueprints`) | **PASS** | `6` artifacts built & verified (`valid: true`, `24` EARS REQs, `7` CALM controls) |
+| Python Static (`ruff`, `mypy --strict`, `radon CC/MI`, `bandit`) | **PASS** | `0` issues, `CC <= 5`, Radon MI Grade `A` across every module |
+| Bash Static (`shellcheck -x`, `shfmt -i 2 -ci -d`, `QA-GIT-MODE-01`) | **PASS** | `0` warnings, `scripts/compliance-bundle.sh` mode `100755` |
+| Python Unit (`pytest --cov-branch`) | **PASS** | `48/48` passed, `98.22%` line & branch coverage (`>= 95.0%`), literal `REQ-001`..`REQ-008` tokens |
+| Bash Unit (`BATS-core` + rootless `kcov`) | **PASS** | `6/6` passed, `100.00%` line coverage (`readlink -f`, dir + `.tar.gz` verify) |
+| Embedded Offline Lab (`make qa-lab`) | **PASS** | `0.07s` (`< 60s`), Zero-Footprint, bit-for-bit double-build determinism, `0` leaks |
+| Offline Mutation Gate (`make qa-mutation`) | **PASS** | `84.72%` MSI (`3,193` killed / `576` survived, `>= 80.0%`, offline `--network none`) |
+| Local Debian Package Smoke (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_0.3.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` & offline smoke verified |
+| Governance, CALM & AST (`certify_11x_gate`) | **PASS** | `tier: enterprise` (`0` blockers), FINOS CALM (`5` nodes / `4` relationships / `4` controls), Graphify (`686` nodes / `1,960` edges) |

@@ -1,0 +1,84 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "@sinfallas/mcp-qa-11x",
+          "version": "3.20.1",
+          "rules": [
+            {
+              "id": "QA-COV-01",
+              "properties": {
+                "severity": "INFO"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "SEC-14",
+          "level": "warning",
+          "message": {
+            "text": "Accepted suppression with Bearer fake-lab-token-12345678 and npm_fakeLabToken0001"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/audit.py"
+                },
+                "region": {
+                  "startLine": 18
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "properties": {
+            "severity": "LOW"
+          },
+          "suppressions": [
+            {
+              "kind": "inSource",
+              "status": "accepted",
+              "justification": "Covered by pg_advisory_xact_lock ADR-001"
+            }
+          ]
+        },
+        {
+          "ruleId": "QA-COV-01",
+          "level": "none",
+          "message": {
+            "text": "Rejected suppression stays active at LOW severity (R6) with xoxb-fake-lab-1234567890"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/metrics.py"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          "suppressions": [
+            {
+              "kind": "inSource",
+              "status": "rejected",
+              "justification": "Rejected by security review"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

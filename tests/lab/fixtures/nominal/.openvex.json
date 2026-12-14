@@ -1,0 +1,17 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2026-1002"
+      },
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "products": [
+        {
+          "@id": "pkg:pypi/lab-nominal-app@1.0.0"
+        }
+      ]
+    }
+  ]
+}

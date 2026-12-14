@@ -19,6 +19,8 @@ from compliance_bundle._security import (
     format_json_deterministic,
     load_json_strict,
     normalize_timestamp,
+    parse_json_strict,
+    resolve_contained_path,
     sha256_file,
     write_text_atomic,
 )
@@ -33,6 +35,7 @@ from compliance_bundle.provenance import (
     ManifestContext,
     build_bundle_manifest,
     build_in_toto_statement,
+    build_slsa_vsa_statement,
     render_in_toto_jsonl,
     verify_bundle,
 )
@@ -106,8 +109,9 @@ def build_bundle(options: BuildOptions) -> dict[str, Any]:
         _write_artifact(options.output, REPORT_FILENAME, report_md),
     )
     statement = build_in_toto_statement(evidence, subjects, timestamp, options.lang)
+    vsa_statement = build_slsa_vsa_statement(evidence, subjects, timestamp, verdict)
     prov_entry = _write_artifact(
-        options.output, PROVENANCE_FILENAME, render_in_toto_jsonl(statement)
+        options.output, PROVENANCE_FILENAME, render_in_toto_jsonl(statement, vsa_statement)
     )
     manifest = build_bundle_manifest(
         ManifestContext(evidence.repo_name, evidence.commit_sha, timestamp, verdict),
@@ -152,6 +156,27 @@ def _load_bundle_dict(bundle_dir: Path, filename: str) -> dict[str, Any]:
     return doc
 
 
+def _load_provenance_types(bundle_dir: Path) -> list[str]:
+    safe = resolve_contained_path(bundle_dir, PROVENANCE_FILENAME)
+    raw = safe.read_text(encoding="utf-8")
+    types: list[str] = []
+    for idx, line in enumerate(raw.splitlines(), start=1):
+        if not line.strip():
+            continue
+        doc = parse_json_strict(line, f"{PROVENANCE_FILENAME}:L{idx}")
+        if not isinstance(doc, dict):
+            raise ComplianceBundleError(f"Malformed JSONL record in {PROVENANCE_FILENAME}:L{idx}")
+        types.append(str(doc.get("predicateType", "")))
+    return types
+
+
+def _first_oscal_result(ar: dict[str, Any]) -> dict[str, Any]:
+    results = ar.get("results")
+    if isinstance(results, list) and results and isinstance(results[0], dict):
+        return results[0]
+    return {}
+
+
 def inspect_bundle(bundle_dir: Path) -> dict[str, Any]:
     """Read and summarize an existing compliance bundle directory."""
     if not bundle_dir.is_dir():
@@ -159,22 +184,23 @@ def inspect_bundle(bundle_dir: Path) -> dict[str, Any]:
     manifest = _load_bundle_dict(bundle_dir, MANIFEST_FILENAME)
     oscal = _load_bundle_dict(bundle_dir, OSCAL_FILENAME)
     trace = _load_bundle_dict(bundle_dir, TRACE_JSON_FILENAME)
-    provenance = _load_bundle_dict(bundle_dir, PROVENANCE_FILENAME)
-    results = oscal.get("assessment-results", {}).get("results", [{}])
-    first_result = results[0] if isinstance(results, list) and results else {}
+    prov_types = _load_provenance_types(bundle_dir)
+    ar = oscal.get("assessment-results", {})
+    first_result = _first_oscal_result(ar)
     return {
         "repository": manifest.get("repository", "UNKNOWN"),
         "commit_sha": manifest.get("commit_sha", "UNKNOWN"),
         "generated_at_utc": manifest.get("generated_at_utc", ""),
         "verdict": manifest.get("verdict", "UNKNOWN"),
         "signed": "hmac_sha256" in manifest,
-        "oscal_version": (
-            oscal.get("assessment-results", {}).get("metadata", {}).get("oscal-version")
-        ),
+        "oscal_version": ar.get("metadata", {}).get("oscal-version"),
         "findings_count": len(first_result.get("findings", [])),
         "observations_count": len(first_result.get("observations", [])),
+        "risks_count": len(first_result.get("risks", [])),
+        "back_matter_resources_count": len(ar.get("back-matter", {}).get("resources", [])),
         "requirements_count": trace.get("total_requirements", 0),
-        "provenance_type": provenance.get("predicateType", ""),
+        "provenance_type": prov_types[0] if prov_types else "",
+        "provenance_types": prov_types,
         "files_count": len(manifest.get("files", [])),
     }
 
@@ -232,7 +258,7 @@ def _handle_inspect(args: argparse.Namespace) -> int:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compliance-bundle",
-        description="Local-first NIST OSCAL 1.1.2 Release Evidence Bundler for QA-11X.",
+        description="Local-first NIST OSCAL 1.1.3 Release Evidence Bundler for QA-11X.",
     )
     parser.add_argument(
         "-V", "--version", action="version", version=f"qa-11x-compliance-bundle {__version__}"
@@ -251,7 +277,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--json", action="store_true", help="Emit JSON output")
 
     p_verify = sub.add_parser("verify", help="Verify cryptographic integrity of a bundle offline")
-    p_verify.add_argument("--bundle", required=True, help="Bundle directory to verify")
+    p_verify.add_argument("--bundle", required=True, help="Bundle directory or .tar.gz to verify")
     p_verify.add_argument(
         "--require-signature",
         action="store_true",

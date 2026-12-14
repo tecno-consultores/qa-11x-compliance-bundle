@@ -1,0 +1,26 @@
+{
+  "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+  "nodes": [
+    {
+      "unique-id": "lab-edge",
+      "node-type": "system",
+      "name": "Lab Edge Boundary"
+    }
+  ],
+  "relationships": [],
+  "controls": {
+    "git-gate": {
+      "description": "Local sovereignty gate.",
+      "nodes": ["lab-edge"],
+      "relationships": [],
+      "requirements": [
+        {
+          "config": {
+            "control-id": "QA-GIT-GATE-01",
+            "name": "Local Commit Gate"
+          }
+        }
+      ]
+    }
+  }
+}

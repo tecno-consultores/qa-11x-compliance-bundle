@@ -1,0 +1,26 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "components": [
+    {
+      "type": "application",
+      "name": "lab-nominal-app",
+      "version": "1.0.0"
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "id": "CVE-2026-1001",
+      "analysis": {
+        "state": "not_affected",
+        "justification": "code_not_reachable",
+        "detail": "Unused component path in offline build."
+      },
+      "affects": [
+        {
+          "ref": "pkg:pypi/lab-nominal-app@1.0.0"
+        }
+      ]
+    }
+  ]
+}

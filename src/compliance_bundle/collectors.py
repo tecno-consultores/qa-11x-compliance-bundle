@@ -12,12 +12,14 @@ from typing import Any
 
 from compliance_bundle._collect_calm_supply import collect_calm, collect_supply_chain
 from compliance_bundle._collect_sarif_specs import collect_sarif, collect_specs
+from compliance_bundle._collect_vex_ci import collect_ci_gate
 from compliance_bundle._models import (
     AttestationEvidence,
     CalmControl,
     CalmEvidence,
     CalmNode,
     CalmRelationship,
+    CiGateEvidence,
     CollectedEvidence,
     EarsRequirement,
     FleetLockSummary,
@@ -29,6 +31,7 @@ from compliance_bundle._models import (
     SourceDigest,
     SpecEvidence,
     SupplyChainEvidence,
+    VexStatement,
     as_dict,
     as_list,
     first_text,
@@ -40,6 +43,7 @@ from compliance_bundle._security import (
     canonical_json_bytes,
     constant_time_equals,
     hmac_sha256_hex,
+    is_sha256_hex,
     load_json_strict,
     redact_text,
     resolve_contained_path,
@@ -59,6 +63,7 @@ __all__ = [
     "CalmEvidence",
     "CalmNode",
     "CalmRelationship",
+    "CiGateEvidence",
     "CollectedEvidence",
     "EarsRequirement",
     "FleetLockSummary",
@@ -70,9 +75,11 @@ __all__ = [
     "SourceDigest",
     "SpecEvidence",
     "SupplyChainEvidence",
+    "VexStatement",
     "collect_all_evidence",
     "collect_attestation",
     "collect_calm",
+    "collect_ci_gate",
     "collect_sarif",
     "collect_specs",
     "collect_supply_chain",
@@ -105,8 +112,20 @@ def _to_optional_float(value: Any) -> float | None:
     return None
 
 
+def _validate_attestation_schema_and_manifest(doc: dict[str, Any]) -> str | None:
+    raw_ver = doc.get("schema_version")
+    if isinstance(raw_ver, bool) or raw_ver != 1:
+        raise AttestationError(f"Unsupported pr_verdict_attestation schema_version: {raw_ver!r}")
+    raw_manifest = doc.get("manifest_sha256")
+    if raw_manifest is None:
+        return None
+    if not is_sha256_hex(raw_manifest):
+        raise AttestationError("Attestation manifest_sha256 must be 64-hex lowercase or null (R1)")
+    return str(raw_manifest)
+
+
 def _build_attestation_evidence(
-    doc: dict[str, Any], file_sha: str, hmac_status: str
+    doc: dict[str, Any], file_sha: str, hmac_status: str, manifest_sha: str | None
 ) -> AttestationEvidence:
     gate = as_dict(doc.get("release_gate"))
     diff_cov = as_dict(doc.get("diff_coverage"))
@@ -115,7 +134,7 @@ def _build_attestation_evidence(
     return AttestationEvidence(
         source_file=ATTESTATION_REL.as_posix(),
         source_sha256=file_sha,
-        schema_version=int(doc.get("schema_version", 1)),
+        schema_version=1,
         generated_at_utc=str(doc.get("generated_at_utc", "")),
         git_head_sha=str(doc.get("git_head_sha", "UNKNOWN")),
         git_tree_sha=str(doc.get("git_tree_sha", "")),
@@ -129,6 +148,7 @@ def _build_attestation_evidence(
         blocking_reasons=reasons,
         sha256_verified=True,
         hmac_status=hmac_status,
+        manifest_sha256=manifest_sha,
     )
 
 
@@ -145,16 +165,17 @@ def _validate_attestation_sha256(doc: dict[str, Any]) -> bytes:
 def collect_attestation(
     repo_root: Path, attestation_key: str | None = None
 ) -> AttestationEvidence | None:
-    """Collect and cryptographically verify `pr_verdict_attestation.json` if present."""
+    """Collect and cryptographically verify `pr_verdict_attestation.json` (R1)."""
     if not path_present(repo_root / ATTESTATION_REL):
         return None
     doc = load_json_strict(repo_root, ATTESTATION_REL)
     if not isinstance(doc, dict):
         raise AttestationError("pr_verdict_attestation.json root must be a JSON object")
+    manifest_sha = _validate_attestation_schema_and_manifest(doc)
     canonical = _validate_attestation_sha256(doc)
     hmac_status = _verify_attestation_hmac(canonical, doc.get("hmac_sha256"), attestation_key)
     safe_path = resolve_contained_path(repo_root, ATTESTATION_REL)
-    return _build_attestation_evidence(doc, sha256_file(safe_path), hmac_status)
+    return _build_attestation_evidence(doc, sha256_file(safe_path), hmac_status, manifest_sha)
 
 
 def _resolve_git_ref(repo_root: Path, ref_value: str) -> str:
@@ -203,4 +224,5 @@ def collect_all_evidence(
         specs=collect_specs(resolved_root),
         calm=collect_calm(resolved_root),
         supply_chain=collect_supply_chain(resolved_root),
+        ci_gate=collect_ci_gate(resolved_root),
     )

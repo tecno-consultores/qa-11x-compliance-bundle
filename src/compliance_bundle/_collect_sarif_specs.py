@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-"""SARIF v2.1.0 and EARS specification collectors."""
+"""SARIF v2.1.0 (R6 unified 4-level profile) and EARS specification collectors."""
 
 from __future__ import annotations
 
@@ -20,6 +20,11 @@ from compliance_bundle._models import (
     as_list,
     iter_contained_glob,
 )
+from compliance_bundle._sarif_validate import (
+    assert_no_forbidden_sarif_keys,
+    resolve_sarif_severity_r6,
+    validate_sarif_uri,
+)
 from compliance_bundle._security import (
     ComplianceBundleError,
     load_json_strict,
@@ -33,53 +38,33 @@ SARIF_SEARCH_DIRS: tuple[Path, ...] = (
 )
 SPECS_DIR_REL = Path("docs/specs/features")
 
-_LEVEL_TO_SEVERITY: dict[str, str] = {
-    "error": "HIGH",
-    "warning": "MEDIUM",
-    "note": "LOW",
-    "none": "INFO",
-}
-_VALID_SEVERITIES = frozenset({"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"})
 _SPEC_STATUS_RE = re.compile(r"^\s*[-*]?\s*\*{0,2}Status:\*{0,2}\s*([A-Za-z_-]+)", re.IGNORECASE)
 _REQ_BULLET_RE = re.compile(
     r"^\s*[-*]\s*\*{0,2}(REQ-\d+)\*{0,2}(?:\s*`?\[(MUST|SHOULD|MAY)\]`)?[^:]*:\s*(.+)$"
 )
-_MATRIX_ROW_RE = re.compile(r"^\|\s*(REQ-\d+)\s*\|")
+_MATRIX_ROW_RE = re.compile(r"^\|\s*`?(REQ-\d+)`?\s*\|")
 _BACKTICK_RE = re.compile(r"`([^`]+)`")
 _CONTROL_REF_RE = re.compile(
     r"\b(?:SEC-(?:CI-[A-Z0-9-]+|RSC-\d+|MOB-\d+|WS-[A-Z0-9-]+|PATH-\d+|\d+)"
-    r"|QA-[A-Z0-9]+(?:-[A-Z0-9]+)+|UI-11X-\d+)\b"
+    r"|QA-[A-Z0-9]+(?:-[A-Z0-9]+)+|UI-11X-\d+|CALM-[A-Z0-9-]+)\b"
 )
 
 
-def _normalize_sarif_uri(raw_uri: str) -> str:
-    cleaned = raw_uri.replace("\\", "/").strip()
-    if cleaned.startswith("file://"):
-        cleaned = cleaned[7:]
-    while cleaned.startswith("./"):
-        cleaned = cleaned[2:]
-    return redact_text(cleaned or ".")
+def _parse_positive_line(raw_line: Any) -> int | None:
+    if isinstance(raw_line, bool) or not isinstance(raw_line, int):
+        return None
+    return raw_line if raw_line >= 1 else None
 
 
-def _resolve_sarif_severity(result: dict[str, Any]) -> str:
-    props = as_dict(result.get("properties"))
-    prop_sev = str(props.get("severity", "")).upper()
-    if prop_sev in _VALID_SEVERITIES:
-        return prop_sev
-    level = str(result.get("level", "warning")).lower()
-    return _LEVEL_TO_SEVERITY.get(level, "MEDIUM")
-
-
-def _extract_sarif_location(result: dict[str, Any]) -> tuple[str, int | None]:
+def _extract_sarif_location(result: dict[str, Any], source_rel: str) -> tuple[str, int | None]:
     locations = as_list(result.get("locations"))
     if not locations:
         return (".", None)
     phys = as_dict(as_dict(locations[0]).get("physicalLocation"))
     art = as_dict(phys.get("artifactLocation"))
     region = as_dict(phys.get("region"))
-    raw_line = region.get("startLine")
-    line = int(raw_line) if isinstance(raw_line, int) and raw_line >= 1 else None
-    return (_normalize_sarif_uri(str(art.get("uri", "."))), line)
+    line = _parse_positive_line(region.get("startLine"))
+    return (validate_sarif_uri(str(art.get("uri", ".")), source_rel), line)
 
 
 def _extract_sarif_suppressions(result: dict[str, Any]) -> tuple[SarifSuppression, ...]:
@@ -97,25 +82,47 @@ def _extract_sarif_suppressions(result: dict[str, Any]) -> tuple[SarifSuppressio
     return tuple(entries)
 
 
-def _parse_sarif_result(result: dict[str, Any], source_rel: str) -> SarifFinding:
+def _extract_fingerprint(result: dict[str, Any]) -> str | None:
+    raw = as_dict(result.get("partialFingerprints")).get("primaryLocationLineHash")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return None
+
+
+def _parse_sarif_result(
+    result: dict[str, Any], rules: dict[str, dict[str, Any]], source_rel: str
+) -> SarifFinding:
+    rule_id = str(result.get("ruleId", "UNKNOWN")).strip() or "UNKNOWN"
     msg_obj = result.get("message")
     raw_msg = msg_obj.get("text", "") if isinstance(msg_obj, dict) else str(msg_obj or "")
-    uri, line = _extract_sarif_location(result)
+    uri, line = _extract_sarif_location(result, source_rel)
     return SarifFinding(
-        rule_id=str(result.get("ruleId", "UNKNOWN")).strip() or "UNKNOWN",
-        severity=_resolve_sarif_severity(result),
+        rule_id=rule_id,
+        severity=resolve_sarif_severity_r6(result, rules.get(rule_id, {})),
         message=redact_text(str(raw_msg)),
         artifact_uri=uri,
         start_line=line,
         source_file=source_rel,
         suppressions=_extract_sarif_suppressions(result),
+        fingerprint=_extract_fingerprint(result),
     )
 
 
+def _index_run_rules(run_dict: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    driver = as_dict(as_dict(run_dict.get("tool")).get("driver"))
+    return {
+        str(rule["id"]): rule
+        for rule in as_list(driver.get("rules"))
+        if isinstance(rule, dict) and isinstance(rule.get("id"), str)
+    }
+
+
 def _extract_run_findings(run: Any, source_rel: str) -> list[SarifFinding]:
+    run_dict = as_dict(run)
+    rules = _index_run_rules(run_dict)
     return [
-        _parse_sarif_result(entry, source_rel)
-        for entry in as_list(as_dict(run).get("results"))
+        _parse_sarif_result(entry, rules, source_rel)
+        for entry in as_list(run_dict.get("results"))
         if isinstance(entry, dict)
     ]
 
@@ -123,6 +130,7 @@ def _extract_run_findings(run: Any, source_rel: str) -> list[SarifFinding]:
 def _parse_sarif_document(doc: Any, source_rel: str) -> list[SarifFinding]:
     if not isinstance(doc, dict):
         raise ComplianceBundleError(f"SARIF root must be an object: {source_rel}")
+    assert_no_forbidden_sarif_keys(doc, source_rel)
     findings: list[SarifFinding] = []
     for run in as_list(doc.get("runs")):
         findings.extend(_extract_run_findings(run, source_rel))
@@ -140,7 +148,7 @@ def _discover_sarif_files(repo_root: Path) -> list[tuple[str, Path]]:
 
 
 def collect_sarif(repo_root: Path) -> SarifEvidence:
-    """Collect redacted SARIF v2.1.0 findings and suppressions from canonical paths."""
+    """Collect redacted SARIF v2.1.0 findings (R6 4-level profile, zero source snippets)."""
     sources: list[SourceDigest] = []
     findings: list[SarifFinding] = []
     for rel_posix, safe_file in _discover_sarif_files(repo_root):

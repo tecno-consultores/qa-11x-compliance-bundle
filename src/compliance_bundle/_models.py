@@ -40,6 +40,28 @@ class AttestationEvidence:
     blocking_reasons: tuple[str, ...]
     sha256_verified: bool
     hmac_status: str
+    manifest_sha256: str | None = None
+
+
+@dataclass(frozen=True)
+class CiGateEvidence:
+    """Read-only snapshot of `.agents/artifacts/ci_gate_result.json` (`1.0.0`)."""
+
+    source_file: str
+    sha256: str
+    schema_version: str
+    provider: str
+    tier: str
+    lang: str
+    blast_plan_tier: str
+    estimated_savings_pct: int
+    graph: str
+    skipped_gates: int
+    sarif_path: str
+    verdict_sha: str
+    exports: str
+    verdict: str
+    exit_code: int
 
 
 @dataclass(frozen=True)
@@ -62,6 +84,7 @@ class SarifFinding:
     start_line: int | None
     source_file: str
     suppressions: tuple[SarifSuppression, ...]
+    fingerprint: str | None = None
 
     @property
     def is_suppressed(self) -> bool:
@@ -140,6 +163,19 @@ class CalmEvidence:
 
 
 @dataclass(frozen=True)
+class VexStatement:
+    """Normalized CycloneDX VEX or OpenVEX v0.2.0 exploitability statement."""
+
+    vulnerability_id: str
+    status: str
+    justification: str
+    detail: str
+    source_format: str
+    source_file: str
+    products: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class SbomSummary:
     """CycloneDX SBOM metadata summary."""
 
@@ -158,6 +194,7 @@ class OpenVexSummary:
     sha256: str
     statement_count: int
     status_counts: tuple[tuple[str, int], ...]
+    statements: tuple[VexStatement, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -175,17 +212,25 @@ class FleetLockSummary:
 
 @dataclass(frozen=True)
 class SupplyChainEvidence:
-    """Aggregated CycloneDX SBOM, OpenVEX, and optional fleet.lock evidence."""
+    """Aggregated CycloneDX SBOM, VEX/OpenVEX, and optional fleet.lock evidence."""
 
     sboms: tuple[SbomSummary, ...]
     openvex: OpenVexSummary | None
     fleet_lock: FleetLockSummary | None
+    openvex_docs: tuple[OpenVexSummary, ...] = ()
+    vex_statements: tuple[VexStatement, ...] = ()
+
+    def _effective_openvex_docs(self) -> tuple[OpenVexSummary, ...]:
+        if self.openvex_docs:
+            return self.openvex_docs
+        return (self.openvex,) if self.openvex is not None else ()
 
     def source_digests(self) -> list[SourceDigest]:
         """Return all supply-chain input digests."""
         digests = [SourceDigest(item.source_file, item.sha256) for item in self.sboms]
-        if self.openvex is not None:
-            digests.append(SourceDigest(self.openvex.source_file, self.openvex.sha256))
+        digests.extend(
+            SourceDigest(item.source_file, item.sha256) for item in self._effective_openvex_docs()
+        )
         if self.fleet_lock is not None:
             digests.append(SourceDigest(self.fleet_lock.source_file, self.fleet_lock.sha256))
         return digests
@@ -202,18 +247,27 @@ class CollectedEvidence:
     specs: SpecEvidence
     calm: CalmEvidence
     supply_chain: SupplyChainEvidence
+    ci_gate: CiGateEvidence | None = None
 
     def all_source_digests(self) -> tuple[SourceDigest, ...]:
         """Return deduplicated input evidence digests sorted by relative path."""
-        raw: list[SourceDigest] = []
-        if self.attestation is not None:
-            raw.append(SourceDigest(self.attestation.source_file, self.attestation.source_sha256))
-        raw.extend(self.sarif.source_files)
-        raw.extend(self.specs.source_files)
-        raw.extend(self.calm.source_files)
-        raw.extend(self.supply_chain.source_digests())
-        deduped = {item.rel_path: item for item in raw}
-        return tuple(deduped[key] for key in sorted(deduped))
+        return _collect_all_source_digests(self)
+
+
+def _collect_all_source_digests(evidence: CollectedEvidence) -> tuple[SourceDigest, ...]:
+    raw: list[SourceDigest] = []
+    if evidence.attestation is not None:
+        raw.append(
+            SourceDigest(evidence.attestation.source_file, evidence.attestation.source_sha256)
+        )
+    if evidence.ci_gate is not None:
+        raw.append(SourceDigest(evidence.ci_gate.source_file, evidence.ci_gate.sha256))
+    raw.extend(evidence.sarif.source_files)
+    raw.extend(evidence.specs.source_files)
+    raw.extend(evidence.calm.source_files)
+    raw.extend(evidence.supply_chain.source_digests())
+    deduped = {item.rel_path: item for item in raw}
+    return tuple(deduped[key] for key in sorted(deduped))
 
 
 def as_dict(value: Any) -> dict[str, Any]:

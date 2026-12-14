@@ -12,7 +12,7 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A — Standard QA-11X):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que mantenedores y agentes IA vean prioridades vigentes sin ruido histórico.
 > 2. Cuando un hito alcanza `100%`, sus entregables se resumen bajo `## [Unreleased]` en [`CHANGELOG.es.md`](CHANGELOG.es.md) (con espejo en `CHANGELOG.md`) y se gradúa fuera de `ROADMAP.{md,es.md}`.
-> 3. **Historial Entregado (`v0.1.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
+> 3. **Historial Entregado (`v0.1.0–v0.3.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
 
 ---
 
@@ -20,29 +20,7 @@
 
 | Hito | Alcance, Versión Objetivo, Ola y Dependencias | Prioridad y Criterios de Salida Verificables | Estado | Progreso |
 | :--- | :--- | :--- | :---: | :---: |
-| **Hito 1** | `v0.2.0` (**Ola 2**, deps: `qa-testing-blueprints` Hito 43 + `qa-11x-fleet-sync` `v0.2.0`) — Paridad `R5`/`R6`, OSCAL `1.1.3` `back-matter`, Verificación Endurecida y Lab Embebido | **Alta** · `make qa-all`, `make qa-lab` (`< 60s` offline), `sbom.cyclonedx.json` (`R5`), OSCAL `1.1.3` `back-matter`, `verify` `.tar.gz` bit a bit | ⏳ Pendiente | `0%` |
-| **Hito 2** | `v0.3.0` (**Ola 2–3**, deps: Hito 1 + `qa-11x-ci-adapters` `v0.2.0`) — `ci_gate_result.json`, Correlación CycloneDX/OpenVEX, SLSA v1.1 VSA y Compuerta de Mutación | **Alta** · Ingesta `ci_gate_result.json` `1.0.0`, emite OSCAL `risks[]` + SLSA v1.1 VSA, validador OSCAL offline, `make qa-mutation` (`>= 80%` MSI) | ⏳ Pendiente | `0%` |
-| **Hito 3** | `v1.0.0` (**Ola 3**, deps: Hito 2 + `qa-11x-hub` + `qa-11x-lab` E2E) — Contratos `v1` Congelados, Puente Metadata Hub y Certificación Ecosistémica | **Media** · `bundle-manifest.json` solo-metadatos aceptado por `qa-11x-hub`, certificado en `qa-11x-lab` `E2E-01`/`E2E-02`, `>= 95%` cob., `0` código fuente | ⏳ Pendiente | `0%` |
-
----
-
-## ⏳ Hito 1: `v0.2.0` — Paridad `R5`/`R6`, OSCAL `1.1.3` `back-matter`, Verificación Endurecida y Lab Embebido
-
-- [ ] Ampliar los recolectores solo-lectura de cadena de suministro y arquitectura (`_collect_calm_supply.py`) para ingerir tanto `sbom.cyclonedx.json` como `*.cdx.json` en la raíz del repositorio y en `sbom/` (corrigiendo la omisión silenciosa de SBOM `R5`) así como `architecture/{calm.json,*.calm.json}`.
-- [ ] Actualizar `oscal_builder.py` a NIST OSCAL `1.1.3` emitiendo `back-matter.resources[]` válidos (recursos UUIDv5 deterministas con `hashes` SHA-256 que resuelven `import-ap.href` y referencian los artefactos de evidencia en stdlib puro).
-- [ ] Alinear la ingesta SARIF v2.1.0 (`_collect_sarif_specs.py`) con el perfil unificado de 4 niveles del ecosistema (`R6`: `CRITICAL|HIGH|MEDIUM|LOW`, precedencia `result.properties.severity > security-severity > rule.properties > level`, ignorando supresiones `status: "rejected"`) y acotar `traceability.py` para que los controles CALM se vinculen solo a los requisitos/controles coincidentes en vez de asociar todos los controles CALM a cada `REQ-NNN`.
-- [ ] Endurecer privacidad y verificación offline: migrar los archivos temporales en `_security.py` y `archive.py` de `.tmp.<pid>` predecible a `tempfile.mkstemp`, ampliar `redact_text` (`SEC-06`) para tokens `npm_`, Slack `xoxb-` y Azure SAS, y extender `verify_bundle` para verificar archivos `.tar.gz` directamente, JSONL multilínea en `provenance.intoto.jsonl` y completitud total de sujetos respecto a `bundle-manifest.json`.
-- [ ] Redactar especificación EARS `APPROVED` (`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`), subir `.qa-11x.json` a `tier: "enterprise"` (`"ROADMAP.md": "enabled"`), alinear el alcance de `README.{md,es.md}` estrictamente a DISA ASD STIG V6R5 + OWASP ASVS 5.0, corregir `10` enlaces obsoletos `github.com/sinfallas/qa-11x-*` → `tecno-consultores/*`, sincronizar el bloque unificado de `10` repositorios, añadir una nota destacada al inicio aclarando el uso independiente (clonado aparte o instalado por `.deb`, nunca incrustado en repos de usuario, sin PyPI ni imagen Docker nueva, `--repo :ro` offline) y usar `readlink -f` en `scripts/compliance-bundle.sh` para ejecución dual desde clone Git o `/usr/share/qa-11x-compliance-bundle/`.
-- [ ] Construir el laboratorio embebido offline en `tests/lab/` (`fixtures/{virgin,nominal,degraded}`, mutantes adversarios de alteración/fuga de snippets, `verify_lab.py`) y conectar `make qa-lab` (`< 60s`, `--network none`, determinismo bit a bit en doble build + aserción cero código fuente + `R5`/`R6`).
-
----
-
-## ⏳ Hito 2: `v0.3.0` — `ci_gate_result.json`, Correlación CycloneDX/OpenVEX, SLSA v1.1 VSA y Compuerta de Mutación
-
-- [ ] Ingerir `.agents/artifacts/ci_gate_result.json` (`schema_version: "1.0.0"` de `qa-11x-ci-adapters`) en modo solo-lectura bajo `SEC-PATH-01` como observación OSCAL estructurada y entrada de `resolvedDependencies` en `provenance.intoto.jsonl`.
-- [ ] Soportar CycloneDX VEX (`vulnerabilities[]` en `sbom.cyclonedx.json` / `*.vex.cdx.json`) junto con OpenVEX v0.2.0 (`sbom/*.openvex.json` y `.openvex.json`), correlacionando declaraciones `not_affected` frente a `affected` contra los hallazgos SARIF y emitiendo entradas estructuradas `risks[]` en OSCAL.
-- [ ] Emitir una Atestación de Resumen de Verificación SLSA v1.1 (`https://slsa.dev/verification_summary/v1`) determinista como segundo registro JSONL en `provenance.intoto.jsonl` e incluir un validador estructural NIST OSCAL `1.1.3` offline en stdlib puro dentro de `tests/`.
-- [ ] Añadir target de pruebas de mutación Python (`make qa-mutation`, `mutmut >= 80%` MSI) sobre `src/compliance_bundle/` dentro de `qa-python`, y añadir target local Rule Zero de empaquetado Debian/Ubuntu `make build-deb` (`dpkg-deb --build --root-owner-group`, `Architecture: all`, `Recommends: docker.io | docker-ce-cli`, `/usr/bin/qa-11x-compliance-bundle` → `/usr/share/qa-11x-compliance-bundle/` y `SHA256SUMS`) como canal alternativo Linux junto al clone Git, validado con una prueba smoke de instalación `.deb` offline en Docker.
+| **Hito 3** | `v1.0.0` (**Ola 3**, deps: `v0.3.0` + `qa-11x-hub` + `qa-11x-lab` E2E) — Contratos `v1` Congelados, Puente Metadata Hub y Certificación Ecosistémica | **Media** · `bundle-manifest.json` solo-metadatos aceptado por `qa-11x-hub`, certificado en `qa-11x-lab` `E2E-01`/`E2E-02`, `>= 95%` cob., `0` código fuente | ⏳ Pendiente | `0%` |
 
 ---
 
@@ -60,9 +38,9 @@
 - **Ubicación y Política Cero Repos `-lab`:** Embebido directamente en `tests/lab/{fixtures/{virgin,nominal,degraded},mutants,verify_lab.py}` (sin crear un repositorio `-lab` separado).
 - **Fixtures Trimodales:**
   - *Virgen:* Repositorio mínimo con solo `README.md` (produce un paquete determinista `CONDITIONAL` con `0` código fuente embebido).
-  - *Nominal:* Fixture completo QA-11X con `pr_verdict_attestation.json` firmado con HMAC, SARIF v2.1.0 (supresiones aceptadas y `rejected`, `R6`), especificaciones EARS `APPROVED` en `docs/specs/features/*.spec.md`, `architecture/service.calm.json`, `sbom.cyclonedx.json` (`R5`), `.openvex.json`, `ci_gate_result.json` (`1.0.0`) y `fleet.lock.json` (`1.0`).
-  - *Degradado:* `attestation_sha256` alterado, SARIF con `region.snippet` y tokens `Bearer` / `npm_` (`SEC-06`), symlink externo con escape (`SEC-PATH-01`) y JSON con claves duplicadas.
-- **Mutantes Adversarios Negativos:** Alteración de 1 byte en `oscal-assessment-results.json`, sello `hmac_sha256` falsificado, sujeto omitido en provenance, prueba de no-determinismo entre dos corridas `build --timestamp`, búsqueda grep de fuga de código fuente en todo el paquete y miembro con traversal en `.tar.gz`.
+  - *Nominal:* Fixture completo QA-11X con `pr_verdict_attestation.json` firmado con HMAC (`R1` `manifest_sha256: null`), SARIF v2.1.0 (supresiones aceptadas y `rejected`, `R6`), especificaciones EARS `APPROVED` en `docs/specs/features/*.spec.md`, `architecture/{calm.json,service.calm.json}`, `sbom.cyclonedx.json` (`R5`), `.openvex.json`, `ci_gate_result.json` (`1.0.0`) y `dist/fleet.lock.json` (`1.0`).
+  - *Degradado:* `attestation_sha256` alterado, SARIF con `region.snippet` y tokens `Bearer` / `npm_` (`SEC-06`), symlink externo con escape (`SEC-PATH-01`), `schema_version` inválido en `ci_gate_result.json` y JSON con claves duplicadas (`*.badjson`).
+- **Mutantes Adversarios Negativos:** Alteración de 1 byte en `oscal-assessment-results.json`, sello `hmac_sha256` falsificado, sujeto omitido en provenance, prueba de no-determinismo entre dos corridas `build --timestamp`, búsqueda grep de fuga de código fuente/secretos en todo el paquete y miembro con traversal en `.tar.gz`.
 - **Comando Offline y Presupuesto:** `make qa-lab` ejecuta `docker compose -f docker-compose.qa.yml run --rm -T qa-python python3 tests/lab/verify_lab.py` (`--rm --restart=no --network none --cap-drop=ALL --read-only`, `QA_MAX_CONCURRENT_CONTAINERS=1`, `QA-DOCKER-LOOP-01`), montando fixtures `:ro` hacia `/tmp`, verificando determinismo bit a bit, cero fuga de código fuente, Zero-Footprint y completando en `< 60s`.
 
 ### Participación E2E Cross-Repo (`qa-11x-lab`)
@@ -75,13 +53,13 @@
 
 | Artefacto / Esquema | Rol | Contrapartes | `schema_version` | Política de Compatibilidad y No-Regresión |
 | :--- | :---: | :--- | :---: | :--- |
-| `.agents/artifacts/pr_verdict_attestation.json` | Consumidor | `qa-testing-blueprints` (dueño) | `1` (int) | SHA-256 canónico + HMAC opcional `QA11X_ATTESTATION_KEY`; acepta `manifest_sha256: str\|null`. |
-| `.agents/{artifacts,.cache/sarif}/*.sarif` | Consumidor | `qa-testing-blueprints` (dueño) | `"2.1.0"` | Perfil único de 4 niveles (`R6`), ignorar `rejected`, cero embebido de `snippet`, redacción `SEC-06`. |
-| `docs/specs/features/*.spec.md`, `architecture/*.calm.json`, `{sbom.cyclonedx.json,*.cdx.json}`, `.openvex.json` | Consumidor | `qa-testing-blueprints` (dueño) | EARS / CALM / CDX / OpenVEX | Estrictamente solo-lectura bajo `SEC-PATH-01`; `R5` soporta `sbom.cyclonedx.json` + `calm.json`. |
+| `.agents/artifacts/pr_verdict_attestation.json` | Consumidor | `qa-testing-blueprints` (dueño) | `1` (int) | SHA-256 canónico + HMAC opcional `QA11X_ATTESTATION_KEY`; acepta `manifest_sha256: str\|null` (`R1`). |
+| `.agents/{artifacts,.cache/sarif}/*.sarif` | Consumidor | `qa-testing-blueprints` (dueño) | `"2.1.0"` | Perfil único de 4 niveles (`R6`), ignorar `rejected`, rechazar `snippet`/`contextRegion`/`contents`/`rendered`, redacción `SEC-06`. |
+| `docs/specs/features/*.spec.md`, `architecture/{calm.json,*.calm.json}`, `{sbom.cyclonedx.json,*.cdx.json}`, `{.openvex.json,sbom/*.openvex.json}` | Consumidor | `qa-testing-blueprints` (dueño) | EARS / CALM / CDX / OpenVEX | Estrictamente solo-lectura bajo `SEC-PATH-01`; `R5` soporta `sbom.cyclonedx.json` + `calm.json`. |
 | `dist/fleet.lock.json` / `ci_gate_result.json` | Consumidor | `qa-11x-fleet-sync`, `qa-11x-ci-adapters` | `"1.0"` / `"1.0.0"` | Anclaje solo-lectura de cadena de suministro y compuerta CI. |
-| `oscal-assessment-results.json`, `traceability-matrix.{json,csv}`, `provenance.intoto.jsonl`, `bundle-manifest.json` | **Dueño** | `qa-11x-hub` (solo `bundle-manifest.json`), auditores externos | OSCAL `1.1.3` / `1` / in-toto v1 | Determinismo bit a bit (`--timestamp`, `.tar.gz` `mtime=0`), anti-inyección CSV, `0` código fuente. |
+| `oscal-assessment-results.json`, `traceability-matrix.{json,csv}`, `provenance.intoto.jsonl`, `bundle-manifest.json` | **Dueño** | `qa-11x-hub` (solo `bundle-manifest.json`), auditores externos | OSCAL `1.1.3` / `1` / in-toto v1 / SLSA v1.1 | Determinismo bit a bit (`--timestamp`, `.tar.gz` `mtime=0`), anti-inyección CSV, `0` código fuente. |
 
-- **Invariantes de No-Regresión:** Cero empaquetado de código fuente (nunca); contención estricta `SEC-PATH-01` y rechazo de claves JSON duplicadas; stdlib puro Python 3.15 (`dependencies = []`, `CC <= 5`, `mypy --strict`, `>= 95%` cobertura Python y `kcov` Bash); `scripts/compliance-bundle.sh` conserva modo `100755` (`QA-GIT-MODE-01`) corriendo offline (`--network none --read-only --cap-drop=ALL`); cero subida a la nube ni auto-push (`QA-GIT-GATE-01`).
+- **Invariantes de No-Regresión:** Cero empaquetado de código fuente (nunca); contención estricta `SEC-PATH-01` y rechazo de claves JSON duplicadas; stdlib puro Python 3.15 (`dependencies = []`, `CC <= 5`, `mypy --strict`, `>= 95%` cobertura Python y `kcov` Bash, `>= 80%` MSI); `scripts/compliance-bundle.sh` conserva modo `100755` (`QA-GIT-MODE-01`) corriendo offline (`--network none --read-only --cap-drop=ALL`); cero subida a la nube ni auto-push (`QA-GIT-GATE-01`).
 
 ---
 

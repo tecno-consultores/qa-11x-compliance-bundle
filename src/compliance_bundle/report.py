@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from compliance_bundle.collectors import AttestationEvidence, CollectedEvidence
+from compliance_bundle.collectors import AttestationEvidence, CiGateEvidence, CollectedEvidence
 from compliance_bundle.control_catalog import lookup_control
 from compliance_bundle.traceability import TraceabilityRow
 
@@ -25,13 +25,14 @@ _LABELS: dict[str, dict[str, str]] = {
         "metric": "Evidence Artifact",
         "summary": "Summary",
         "attestation": "PR Verdict Attestation",
-        "attestation_missing": "Not present",
+        "ci_gate": "CI Verification Gate",
+        "not_present": "Not present",
         "sarif_active": "Active SARIF Findings",
         "sarif_suppressed": "Suppressed SARIF Findings",
         "ears": "EARS Requirements",
         "calm": "FINOS CALM Architecture",
         "sbom": "CycloneDX SBOMs",
-        "openvex": "OpenVEX Statements",
+        "openvex": "VEX / OpenVEX Statements",
         "fleet": "Fleet Lock Images",
         "findings_heading": "Security Control Findings (DISA STIG V6R5 / OWASP ASVS 5.0)",
         "no_findings": "No active non-suppressed SARIF findings detected.",
@@ -40,7 +41,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "integrity_heading": "Cryptographic Integrity",
         "integrity_note": (
             "Verify offline tamper-evidence with `./scripts/compliance-bundle.sh verify "
-            "--bundle <dir>` (SHA-256 manifest + in-toto SLSA v1 provenance + optional HMAC)."
+            "--bundle <dir|tar.gz>` (SHA-256 manifest + in-toto SLSA v1/v1.1 VSA + optional HMAC)."
         ),
     },
     "es": {
@@ -53,13 +54,14 @@ _LABELS: dict[str, dict[str, str]] = {
         "metric": "Artefacto de Evidencia",
         "summary": "Resumen",
         "attestation": "Atestación de Veredicto PR",
-        "attestation_missing": "No presente",
+        "ci_gate": "Compuerta de Verificación CI",
+        "not_present": "No presente",
         "sarif_active": "Hallazgos SARIF Activos",
         "sarif_suppressed": "Hallazgos SARIF Suprimidos",
         "ears": "Requisitos EARS",
         "calm": "Arquitectura FINOS CALM",
         "sbom": "SBOMs CycloneDX",
-        "openvex": "Declaraciones OpenVEX",
+        "openvex": "Declaraciones VEX / OpenVEX",
         "fleet": "Imágenes Fleet Lock",
         "findings_heading": "Hallazgos de Controles de Seguridad (DISA STIG V6R5 / OWASP ASVS 5.0)",
         "no_findings": "No se detectaron hallazgos SARIF activos sin supresión.",
@@ -68,7 +70,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "integrity_heading": "Integridad Criptográfica",
         "integrity_note": (
             "Verifique la integridad sin red con `./scripts/compliance-bundle.sh verify "
-            "--bundle <dir>` (manifiesto SHA-256 + proveniencia in-toto SLSA v1 + HMAC opcional)."
+            "--bundle <dir|tar.gz>` (manifiesto SHA-256 + SLSA v1/v1.1 VSA + HMAC opcional)."
         ),
     },
 }
@@ -95,27 +97,45 @@ def _attestation_is_blocked(att: AttestationEvidence) -> bool:
     )
 
 
-def _has_blocking_signals(evidence: CollectedEvidence) -> bool:
-    if evidence.attestation is not None and _attestation_is_blocked(evidence.attestation):
-        return True
+def _ci_gate_is_blocked(ci_gate: CiGateEvidence | None) -> bool:
+    if ci_gate is None:
+        return False
+    return ci_gate.exit_code != 0 or ci_gate.verdict == "FAIL"
+
+
+def _has_blocking_sarif(evidence: CollectedEvidence) -> bool:
     return any(
         not item.is_suppressed and item.severity in BLOCKING_SEVERITIES
         for item in evidence.sarif.findings
     )
 
 
-def _has_affected_openvex(evidence: CollectedEvidence) -> bool:
+def _has_blocking_signals(evidence: CollectedEvidence) -> bool:
+    if evidence.attestation is not None and _attestation_is_blocked(evidence.attestation):
+        return True
+    if _ci_gate_is_blocked(evidence.ci_gate):
+        return True
+    return _has_blocking_sarif(evidence)
+
+
+def _has_affected_openvex_counts(evidence: CollectedEvidence) -> bool:
     vex = evidence.supply_chain.openvex
     if vex is None:
         return False
     return any(status == "affected" and count > 0 for status, count in vex.status_counts)
 
 
+def _has_affected_vex(evidence: CollectedEvidence) -> bool:
+    if any(stmt.status == "affected" for stmt in evidence.supply_chain.vex_statements):
+        return True
+    return _has_affected_openvex_counts(evidence)
+
+
 def _has_supply_chain_warnings(evidence: CollectedEvidence) -> bool:
     lock = evidence.supply_chain.fleet_lock
     if lock is not None and lock.certified_images < lock.total_images:
         return True
-    return _has_affected_openvex(evidence)
+    return _has_affected_vex(evidence)
 
 
 def _has_medium_findings(evidence: CollectedEvidence) -> bool:
@@ -128,8 +148,12 @@ def _has_draft_specs(evidence: CollectedEvidence) -> bool:
     return any(req.status != "APPROVED" for req in evidence.specs.requirements)
 
 
+def _ci_gate_is_skipped(ci_gate: CiGateEvidence | None) -> bool:
+    return ci_gate is not None and ci_gate.verdict == "SKIPPED"
+
+
 def _has_conditional_signals(evidence: CollectedEvidence) -> bool:
-    if evidence.attestation is None:
+    if evidence.attestation is None or _ci_gate_is_skipped(evidence.ci_gate):
         return True
     if _has_medium_findings(evidence) or _has_draft_specs(evidence):
         return True
@@ -151,9 +175,15 @@ def _format_attestation_summary(att: AttestationEvidence | None, missing_label: 
     return f"{att.verdict} (gate={att.release_gate_decision}, hmac={att.hmac_status})"
 
 
+def _format_ci_gate_summary(ci_gate: CiGateEvidence | None, missing_label: str) -> str:
+    if ci_gate is None:
+        return missing_label
+    return f"{ci_gate.verdict} (provider={ci_gate.provider}, tier={ci_gate.tier})"
+
+
 def _format_supply_chain_text(evidence: CollectedEvidence) -> tuple[str, str]:
     sc = evidence.supply_chain
-    vex_text = str(sc.openvex.statement_count) if sc.openvex is not None else "0"
+    vex_text = str(len(sc.vex_statements))
     fleet_text = (
         f"{sc.fleet_lock.certified_images}/{sc.fleet_lock.total_images}"
         if sc.fleet_lock is not None
@@ -165,7 +195,8 @@ def _format_supply_chain_text(evidence: CollectedEvidence) -> tuple[str, str]:
 def _format_inventory_lines(evidence: CollectedEvidence, labels: dict[str, str]) -> list[str]:
     active_count = sum(1 for item in evidence.sarif.findings if not item.is_suppressed)
     suppressed_count = len(evidence.sarif.findings) - active_count
-    att_text = _format_attestation_summary(evidence.attestation, labels["attestation_missing"])
+    att_text = _format_attestation_summary(evidence.attestation, labels["not_present"])
+    ci_text = _format_ci_gate_summary(evidence.ci_gate, labels["not_present"])
     vex_text, fleet_text = _format_supply_chain_text(evidence)
     calm_text = (
         f"{len(evidence.calm.nodes)} nodes, {len(evidence.calm.relationships)} relationships, "
@@ -175,6 +206,7 @@ def _format_inventory_lines(evidence: CollectedEvidence, labels: dict[str, str])
         f"| {labels['metric']} | {labels['summary']} |",
         "| :--- | :--- |",
         f"| {labels['attestation']} | {att_text} |",
+        f"| {labels['ci_gate']} | {ci_text} |",
         f"| {labels['sarif_active']} | {active_count} |",
         f"| {labels['sarif_suppressed']} | {suppressed_count} |",
         f"| {labels['ears']} | {len(evidence.specs.requirements)} |",

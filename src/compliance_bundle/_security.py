@@ -11,11 +11,13 @@ import hmac
 import json
 import os
 import re
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
 
 NAMESPACE_QA11X = uuid.UUID("7f3b5c42-9a1d-5e40-8b2c-11c0a11eb001")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 _REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -34,8 +36,16 @@ _REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         "[REDACTED_JWT]",
     ),
     (
-        re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat|glpat|sk|AKIA)[A-Za-z0-9_-]{8,}\b"),
+        re.compile(
+            r"\b(?:(?:ghp|gho|ghu|ghs|ghr|github_pat|npm)_[A-Za-z0-9_-]{8,}"
+            r"|(?:glpat|sk)-[A-Za-z0-9_-]{8,}|AKIA[0-9A-Z]{12,}"
+            r"|xox[baprs]-[A-Za-z0-9-]{10,})\b"
+        ),
         "[REDACTED_SECRET]",
+    ),
+    (
+        re.compile(r"(?i)\b(sig=)[A-Za-z0-9%+/=_-]{12,}"),
+        r"\1[REDACTED_AZURE_SAS]",
     ),
     (
         re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s:@]+):([^/\s@]+)@"),
@@ -72,6 +82,11 @@ class AttestationError(ComplianceBundleError):
 
 class VerificationError(ComplianceBundleError):
     """Raised when bundle integrity verification fails."""
+
+
+def is_sha256_hex(value: Any) -> bool:
+    """Return True when value is a 64-character lowercase hexadecimal SHA-256 string."""
+    return isinstance(value, str) and bool(_SHA256_HEX_RE.match(value))
 
 
 def _assert_no_nul(raw: str) -> None:
@@ -203,11 +218,14 @@ def deterministic_uuid(seed: str) -> str:
 
 
 def write_text_atomic(path: Path, content: str) -> None:
-    """Write UTF-8 text atomically via temp sibling file and os.replace."""
+    """Write UTF-8 text atomically via mkstemp sibling file and os.replace."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    fd, raw_tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp_path = Path(raw_tmp)
     try:
-        tmp_path.write_text(content, encoding="utf-8")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        tmp_path.chmod(0o644)
         os.replace(tmp_path, path)
     finally:
         if tmp_path.exists():

@@ -9,7 +9,8 @@
 set -Eeuo pipefail
 shopt -s inherit_errexit 2>/dev/null || true
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(dirname "${SCRIPT_PATH}")"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 PY_IMG="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653}"
@@ -24,11 +25,11 @@ Usage: ./scripts/compliance-bundle.sh <command> [options]
 Commands:
   build --repo <dir> --output <dir> [--lang en|es] [--timestamp <iso8601>] [--archive [path]] [--json]
       Collect QA-11X evidence read-only (--repo :ro) and emit a deterministic
-      NIST OSCAL 1.1.2 Release Evidence Bundle offline (--network none).
+      NIST OSCAL 1.1.3 Release Evidence Bundle offline (--network none).
 
-  verify --bundle <dir> [--require-signature] [--json]
-      Verify SHA-256 manifest digests, in-toto SLSA v1 provenance, and optional
-      HMAC-SHA256 seal (COMPLIANCE_SIGNING_KEY via env) offline (--network none).
+  verify --bundle <dir|tar.gz> [--require-signature] [--json]
+      Verify SHA-256 manifest digests, multi-line in-toto SLSA v1/v1.1 VSA
+      provenance, and optional HMAC-SHA256 seal offline (--network none).
 
   inspect --bundle <dir> [--json]
       Inspect summary metadata of an existing compliance bundle (:ro).
@@ -176,7 +177,7 @@ cmd_verify() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --bundle)
-        [ "$#" -ge 2 ] || die "--bundle requires a directory path"
+        [ "$#" -ge 2 ] || die "--bundle requires a directory or archive path"
         bundle="$2"
         shift 2
         ;;
@@ -194,11 +195,24 @@ cmd_verify() {
     esac
   done
 
-  [ -n "${bundle}" ] || die "verify requires --bundle <dir>"
-  local abs_bundle
-  abs_bundle="$(resolve_abs_dir "${bundle}")"
+  [ -n "${bundle}" ] || die "verify requires --bundle <dir|tar.gz>"
+  local mount_spec container_target
+  if [ -d "${bundle}" ]; then
+    local abs_bundle
+    abs_bundle="$(resolve_abs_dir "${bundle}")"
+    mount_spec="${abs_bundle}:/bundle:ro"
+    container_target="/bundle"
+  elif [ -f "${bundle}" ]; then
+    local abs_parent file_base
+    abs_parent="$(resolve_abs_dir "$(dirname "${bundle}")")"
+    file_base="$(basename "${bundle}")"
+    mount_spec="${abs_parent}/${file_base}:/bundle.tar.gz:ro"
+    container_target="/bundle.tar.gz"
+  else
+    die "Bundle directory or archive not found: ${bundle}"
+  fi
 
-  local cli_args=(verify --bundle /bundle)
+  local cli_args=(verify --bundle "${container_target}")
   if [ "${require_sig}" -eq 1 ]; then
     cli_args+=(--require-signature)
   fi
@@ -206,7 +220,7 @@ cmd_verify() {
     cli_args+=(--json)
   fi
 
-  run_python_container -v "${abs_bundle}:/bundle:ro" "${PY_IMG}" python3 -m compliance_bundle "${cli_args[@]}"
+  run_python_container -v "${mount_spec}" "${PY_IMG}" python3 -m compliance_bundle "${cli_args[@]}"
 }
 
 cmd_inspect() {

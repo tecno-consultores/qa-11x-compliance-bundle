@@ -10,7 +10,29 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 ## [Unreleased]
 
 ### Añadido
+- **Especificación EARS Aprobada y Modelo FINOS CALM `1.2`:** Añadidos [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`SPEC-COMPLIANCE-V020-V030`, `REQ-001`..`REQ-008`) y [`architecture/qa-11x-compliance-bundle.calm.json`](architecture/qa-11x-compliance-bundle.calm.json).
+- **Capacidades de Hito 1 (`v0.2.0`) y Hito 2 (`v0.3.0`) (stdlib puro Python 3.15, `dependencies = []`):**
+  - Ingesta solo-lectura de `.agents/artifacts/ci_gate_result.json` (`schema_version: "1.0.0"`) como observación estructurada OSCAL y entrada `resolvedDependencies` en `provenance.intoto.jsonl` (`_collect_vex_ci.py`).
+  - Correlación cruzada de CycloneDX VEX (`vulnerabilities[]`) y OpenVEX v0.2.0 (`.openvex.json`, `sbom/*.openvex.json`) contra hallazgos SARIF activos emitidos como `risks[]` deterministas NIST OSCAL `1.1.3` (`_oscal_vex.py`).
+  - Atestación de Resumen de Verificación SLSA v1.1 (`https://slsa.dev/verification_summary/v1`) emitida deterministamente como segundo registro JSONL en `provenance.intoto.jsonl` (`provenance.py`).
+  - Validador estructural NIST OSCAL `1.1.3` offline en stdlib puro (`tests/oscal_validator.py`).
+  - Laboratorio embebido offline (`tests/lab/{fixtures/{virgin,nominal,degraded},mutants,verify_lab.py}`) conectado a `make qa-lab` (`< 60s`, `--network none`, determinismo bit a bit en doble build, barrido cero fugas de código/secretos, Zero-Footprint).
+  - Compuerta de pruebas de mutación offline (`make qa-mutation`, `mutmut >= 80%` MSI dentro de `qa-python`).
+  - Target local Rule Zero de empaquetado Debian/Ubuntu `make build-deb` (`packaging/deb/control.in`, `dpkg-deb --build --root-owner-group`, `Architecture: all`, `Recommends: docker.io | docker-ce-cli`, `/usr/bin/qa-11x-compliance-bundle` → `/usr/share/qa-11x-compliance-bundle/`, `dist/SHA256SUMS` y prueba smoke de instalación offline en Docker).
 - Documentos bilingües de gobernanza comunitaria ([`CONTRIBUTING.md`](CONTRIBUTING.md) / [`CONTRIBUTING.es.md`](CONTRIBUTING.es.md) y [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) / [`CODE_OF_CONDUCT.es.md`](CODE_OF_CONDUCT.es.md)).
+
+### Cambiado
+- **Actualización a NIST OSCAL `1.1.3` (`oscal_builder.py`, `_oscal_vex.py`):** Actualizado de `1.1.2` a `1.1.3` emitiendo `back-matter.resources[]` UUIDv5 deterministas con hashes SHA-256 que resuelven `import-ap.href` y los artefactos recolectados; omite arreglos vacíos `findings`/`risks` para cumplir `minItems >= 1`.
+- **Paridad Ecosistémica `R1`/`R5`/`R6` (`collectors.py`, `_collect_calm_supply.py`, `_collect_sarif_specs.py`, `_sarif_validate.py`):**
+  - `R1`: `pr_verdict_attestation.json` (`schema_version: 1`) acepta `manifest_sha256: string | null` y rechaza fail-closed hashes no nulos inválidos.
+  - `R5`: Descubre `sbom.cyclonedx.json` y `*.cdx.json` en `.` y `sbom/` junto con `architecture/{calm.json,*.calm.json}`.
+  - `R6`: Precedencia SARIF v2.1.0 unificada de 4 niveles (`CRITICAL|HIGH|MEDIUM|LOW`, `INFO -> LOW`, float finito protegido para CVSS, ignorando supresiones `status: "rejected"`).
+- **Trazabilidad CALM Acotada (`traceability.py`):** Los controles FINOS CALM se vinculan estrictamente a requisitos `REQ-NNN` coincidentes en lugar de asociarse globalmente a todos los requisitos.
+- **Wrapper CLI Dual-Mode (`scripts/compliance-bundle.sh`, `100755`):** Adopta `readlink -f` para ejecución idéntica desde clone Git o `.deb` en `/usr/share/qa-11x-compliance-bundle/` y añade verificación directa de archivos `.tar.gz` en `verify`.
+- **Gobernanza Enterprise y Documentación Bilingüe (`.qa-11x.json`, `README.{md,es.md}`, `TESTING.{md,es.md}`, `ROADMAP.{md,es.md}`):** Subido `.qa-11x.json` a `tier: "enterprise"` (`"ROADMAP.md": "enabled"`), acotado el alcance del README estrictamente a DISA ASD STIG V6R5 + OWASP ASVS 5.0, añadida nota superior de uso independiente, corregidos `10` enlaces obsoletos `github.com/sinfallas/qa-11x-*` → `tecno-consultores/*`, sincronizado el bloque unificado de `10` repositorios y graduados los Hitos 1 y 2 fuera de `ROADMAP.{md,es.md}`.
+
+### Seguridad
+- **Endurecimiento de Privacidad y Atomicidad (`_security.py`, `archive.py`, `_verify_bundle.py`, `_verify_archive.py`):** Migración de temporales `.tmp.<pid>` a `tempfile.mkstemp` + `os.replace`; ampliación de `redact_text` (`SEC-06`) para `npm_`, Slack `xoxb-` y Azure SAS `sig=`; rechazo fail-closed de campos fuente prohibidos en SARIF (`snippet`, `contextRegion`, `contents`, `rendered`) y URIs con path traversal (`SEC-PATH-01`); extensión de `verify_bundle` para verificar `.tar.gz` directamente (rechazando traversal/symlinks/hardlinks/duplicados sin `tar.extractall`), validar JSONL multilínea, exigir cobertura completa de sujetos contra `bundle-manifest.json` y rechazar fugas `SEC-06` fail-closed.
 
 ## [0.1.0] - 2026-12-13
 

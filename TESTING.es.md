@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores) -->
 
-# Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-compliance-bundle` (`v0.1.0`)
+# Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-compliance-bundle` (`v0.3.0`)
 
-- **Tier QA-11X:** `standard` (`tierConfirmedByUser: true` en `.qa-11x.json`)
-- **Stacks:** `python` (Python 3.15 stdlib puro) + `bash-scripts`
-- **Rule Zero:** El 100% de linters, verificadores de tipos, pruebas unitarias y BATS/kcov se ejecuta dentro de contenedores Docker efímeros no-root, fijados por `@sha256:`, sin red (`network_mode: none`) y serializados de uno en uno (`QA_MAX_CONCURRENT_CONTAINERS=1`).
+- **Tier QA-11X:** `enterprise` (`tierConfirmedByUser: true` en `.qa-11x.json`)
+- **Stacks:** `python` (Python 3.15 stdlib puro, `dependencies = []`) + `bash-scripts`
+- **Especificación EARS Activa:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`REQ-001`..`REQ-008`)
+- **Rule Zero:** El 100% de linters, verificadores de tipos, pruebas unitarias, BATS/kcov, laboratorio embebido, compuerta de mutación y smoke de empaquetado Debian se ejecuta dentro de contenedores Docker efímeros no-root, fijados por `@sha256:`, sin red (`network_mode: none`) y serializados de uno en uno (`QA_MAX_CONCURRENT_CONTAINERS=1`).
 
-> 📖 English canonical version: [`TESTING.md`](TESTING.md)
+> 🌐 **Idioma:** [🇬🇧 Read in English](TESTING.md) · **Español (Espejo 1:1)**
 
 ---
 
@@ -15,30 +16,36 @@
 
 | Comando / Herramienta | Alcance | Umbral Obligatorio |
 | :--- | :--- | :--- |
-| `make qa-lint` / `run_ephemeral_qa(stage="lint")` | `ruff check`, `ruff format --check`, `mypy --strict`, `radon cc/mi`, `bandit`, `test -x`, `shellcheck -x`, `shfmt -i 2 -ci -d` | `0` errores, `CC <= 5`, Radon Grado `A`, `0` hallazgos Bandit |
-| `make qa-unit` / `run_ephemeral_qa(stage="unit")` | `pytest --import-mode=importlib --cov=src/compliance_bundle --cov-branch` + `make qa-bats` | `>= 95.0%` cobertura líneas y ramas (`python.xml` + `bash.xml`) |
-| `make qa-bats` | `BATS-core` + `kcov` rootless (`cap_drop: [ALL]`, `no-new-privileges:true`) | `>= 95.0%` cobertura de líneas Bash |
+| `make qa-lint` | `ruff check`, `ruff format --check`, `mypy --strict`, `radon cc/mi`, `bandit`, `test -x`, `shellcheck -x`, `shfmt -i 2 -ci -d` | `0` errores, `CC <= 5`, Radon Grado `A` (`MI >= 20.0`), `0` hallazgos Bandit |
+| `make qa-unit` | `pytest --import-mode=importlib --cov=src/compliance_bundle --cov-branch --ignore=tests/lab` + `make qa-bats` | `>= 95.0%` cobertura Python líneas/ramas + `>= 95.0%` Bash |
+| `make qa-bats` | `BATS-core` + `kcov` rootless (`cap_drop: [ALL]`, `no-new-privileges:true`) | `>= 95.0%` cobertura de líneas Bash (`readlink -f`, verify dir y `.tar.gz`) |
+| `make qa-lab` | Laboratorio embebido offline `tests/lab/verify_lab.py` (trimodal + mutantes) | `< 60s`, `--network none`, determinismo doble build, `0` fugas, Zero-Footprint |
+| `make qa-mutation` | Pruebas de mutación `mutmut` offline sobre `src/compliance_bundle/` en `qa-python` | `>= 80.0%` Índice de Mutación (MSI) |
+| `make build-deb` | Empaquetado local Rule Zero `dpkg-deb --build --root-owner-group` (`Architecture: all`) + `dist/SHA256SUMS` + smoke Docker offline | `sha256sum -c`, `dpkg-deb --info/--contents`, `readlink -f`, `--help` PASS |
 | `make qa-all` | Verificación local completa (`qa-lint` + `qa-unit`) | `0` fallos |
-| `make qa-clean` / `clean_workspace_11x` | Purga cachés técnicas Nivel-1 preservando reportes e imágenes Docker | Árbol limpio |
+| `make qa-clean` | Purga cachés técnicas Nivel-1 preservando reportes e imágenes Docker | Árbol limpio |
 
 ---
 
-## Matriz de Pruebas Trimodales y Reproducibilidad
+## Matriz Trimodal, Validadores Estructurales y Mutantes Adversarios
 
-1. **Fixture Virgen:** Repositorio mínimo sin SARIF, VEX, CALM, SBOM, specs ni atestación — verifica emisión limpia con veredicto `CONDITIONAL` y documento OSCAL 1.1.2 válido.
-2. **Fixture Nominal:** Repositorio QA-11X completo con `pr_verdict_attestation.json` firmado con HMAC válido, SARIF v2.1.0 (incl. supresiones y redacción `SEC-06`), specs EARS (`REQ-NNN`), FINOS CALM, CycloneDX SBOM, OpenVEX y `fleet.lock.json` certificado — verifica veredicto `PASS` y cero fuga de código fuente.
-3. **Fixture Degradado:** HMAC/SHA-256 manipulado, claves JSON duplicadas, symlinks fuera de la raíz (`SEC-PATH-01`), inyección CSV (`=cmd|'/C calc'!A0`, `+`, `-`, `@`, `\t`, `\r`), archivos faltantes o inesperados y alteración de 1 byte — verifica rechazo fail-closed (`exit 1`).
-4. **Reproducibilidad Binaria:** Dos corridas independientes con igual `--timestamp` producen exactamente el mismo SHA-256 en `oscal-assessment-results.json`, `bundle-manifest.json`, `provenance.intoto.jsonl` y `.tar.gz`.
-5. **Smoke Real en Solo-Lectura:** `./scripts/compliance-bundle.sh build --repo ../qa-testing-blueprints --output /tmp/qa11x-bundle-smoke` + `verify` sobre el repositorio hermano montado `:ro`.
+1. **Fixture Virgen (`tests/lab/fixtures/virgin/`):** Repositorio mínimo con solo `README.md` — verifica veredicto `CONDITIONAL`, documento NIST OSCAL `1.1.3` válido (`back-matter.resources[]` resolviendo `import-ap.href`, omitiendo `findings`/`risks` vacíos) y `0` código fuente.
+2. **Fixture Nominal (`tests/lab/fixtures/nominal/`):** Repositorio QA-11X completo cubriendo `R1` (`manifest_sha256: null`), `R5` (`sbom.cyclonedx.json` + `architecture/{calm.json,service.calm.json}`), `R6` (precedencia SARIF de 4 niveles + `INFO -> LOW` + supresión `status: "rejected"` ignorada), `ci_gate_result.json` (`1.0.0`), `dist/fleet.lock.json` (`1.0`), `risks[]` CycloneDX VEX + OpenVEX v0.2.0 y `provenance.intoto.jsonl` de 2 registros SLSA v1 + SLSA v1.1 VSA.
+3. **Fixture Degradado (`tests/lab/fixtures/degraded/`):** `attestation_sha256` alterado, SARIF con campo prohibido `region.snippet` (`SEC-06`), claves JSON duplicadas (`*.badjson`), `schema_version` inválido en `ci_gate_result.json` y symlink con escape (`SEC-PATH-01`) — confirma rechazo fail-closed (`rc != 0`).
+4. **Mutantes Adversarios (`tests/lab/mutants/` + `tests/lab/verify_lab.py`):** Alteración de 1 byte en OSCAL, `hmac_sha256` falsificado, sujeto omitido en provenance, miembro `.tar.gz` con path traversal (`../escape.txt`), determinismo bit a bit entre dos corridas con `--timestamp` fijo y barrido `SEC-06` de cero fugas (`Bearer`, `npm_`, `xoxb-`, Azure SAS `sig=`).
+5. **Validador Estructural NIST OSCAL `1.1.3` Offline (`tests/oscal_validator.py`):** Validador en stdlib puro Python 3.15 verificando `oscal-version == "1.1.3"`, UUIDs RFC 4122, marcas ISO-8601 UTC, hashes SHA-256 en `back-matter.resources[]`, resolución de fragmentos `#<uuid>`, enumeraciones `risk.status` y `0` claves de código fuente prohibidas.
 
 ---
 
-## Tablero Verificado `v0.1.0`
+## Tablero Verificado de Liberación (`v0.3.0`)
 
-| Suite | Resultado | Cobertura / Métrica |
+| Suite | Objetivo | Cobertura / Métrica |
 | :--- | :---: | :--- |
-| Análisis Estático Python (`ruff`, `mypy --strict`, `radon`, `bandit`) | **PASS** | `0` hallazgos, `CC <= 5`, todos los módulos Radon MI Grado `A` |
-| Análisis Estático Bash (`shellcheck -x`, `shfmt -i 2 -ci -d`, `+x`) | **PASS** | `0` advertencias, `QA-GIT-MODE-01` (`100755`) |
-| Pruebas Unitarias Python (`pytest --cov-branch`) | **PASS** | `21/21` aprobadas, **`97.13%`** cobertura líneas + ramas |
-| Pruebas Unitarias Bash (`BATS-core` + `kcov` rootless) | **PASS** | `6/6` aprobadas, **`100.00%`** (`145/145` líneas) |
-| Smoke Real Solo-Lectura (`qa-testing-blueprints`) | **PASS** | `6` artefactos construidos y verificados (`valid: true`, `24` REQs EARS, `7` controles CALM) |
+| Análisis Estático Python (`ruff`, `mypy --strict`, `radon CC/MI`, `bandit`) | **PASS** | `0` hallazgos, `CC <= 5`, Radon MI Grado `A` en cada módulo |
+| Análisis Estático Bash (`shellcheck -x`, `shfmt -i 2 -ci -d`, `QA-GIT-MODE-01`) | **PASS** | `0` advertencias, `scripts/compliance-bundle.sh` en modo `100755` |
+| Pruebas Unitarias Python (`pytest --cov-branch`) | **PASS** | `48/48` aprobadas, `98.22%` cobertura líneas y ramas (`>= 95.0%`), tokens literales `REQ-001`..`REQ-008` |
+| Pruebas Unitarias Bash (`BATS-core` + `kcov` rootless) | **PASS** | `6/6` aprobadas, `100.00%` cobertura de líneas (`readlink -f`, verify dir y `.tar.gz`) |
+| Laboratorio Embebido Offline (`make qa-lab`) | **PASS** | `0.07s` (`< 60s`), Zero-Footprint, determinismo bit a bit doble build, `0` fugas |
+| Compuerta de Mutación Offline (`make qa-mutation`) | **PASS** | `84.72%` MSI (`3,193` eliminados / `576` sobrevivientes, `>= 80.0%`, sin red `--network none`) |
+| Smoke de Paquete Debian Local (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_0.3.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` y smoke offline verificados |
+| Gobernanza, CALM y AST (`certify_11x_gate`) | **PASS** | `tier: enterprise` (`0` bloqueos), FINOS CALM (`5` nodos / `4` relaciones / `4` controles), Graphify (`686` nodos / `1,960` aristas) |

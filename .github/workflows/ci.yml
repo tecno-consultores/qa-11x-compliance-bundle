@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   qa-lint-and-unit:
-    name: Ephemeral Docker Lint & Unit Tests (Rule Zero)
+    name: Ephemeral Docker Lint, Unit & Lab Tests (Rule Zero)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -39,3 +39,6 @@ jobs:
 
       - name: Run ephemeral Docker QA unit & BATS suites
         run: make qa-unit
+
+      - name: Run ephemeral Docker embedded offline lab
+        run: make qa-lab

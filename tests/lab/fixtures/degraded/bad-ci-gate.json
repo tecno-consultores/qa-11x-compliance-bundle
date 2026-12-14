@@ -1,0 +1,6 @@
+{
+  "schema_version": "2.0.0",
+  "provider": "gitlab",
+  "verdict": "PASS",
+  "exit_code": 0
+}

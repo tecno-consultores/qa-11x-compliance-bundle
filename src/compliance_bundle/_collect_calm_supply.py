@@ -8,16 +8,22 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from compliance_bundle._collect_vex_ci import (
+    SBOM_DIR_REL,
+    collect_openvex_docs,
+    extract_cyclonedx_vex,
+    validate_fleet_lock_doc,
+)
 from compliance_bundle._models import (
     CalmControl,
     CalmEvidence,
     CalmNode,
     CalmRelationship,
     FleetLockSummary,
-    OpenVexSummary,
     SbomSummary,
     SourceDigest,
     SupplyChainEvidence,
+    VexStatement,
     as_dict,
     as_list,
     first_text,
@@ -33,8 +39,8 @@ from compliance_bundle._security import (
 )
 
 CALM_DIR_REL = Path("architecture")
-SBOM_DIR_REL = Path("sbom")
-OPENVEX_REL = Path(".openvex.json")
+CALM_PATTERNS: tuple[str, ...] = ("calm.json", "*.calm.json")
+SBOM_PATTERNS: tuple[str, ...] = ("sbom.cyclonedx.json", "*.cdx.json")
 FLEET_LOCK_CANDIDATES: tuple[Path, ...] = (
     Path("fleet.lock.json"),
     Path("dist/fleet.lock.json"),
@@ -94,15 +100,22 @@ def _parse_calm_controls(raw_controls: Any) -> list[CalmControl]:
     ]
 
 
-def collect_calm(repo_root: Path) -> CalmEvidence:
-    """Collect FINOS CALM architecture nodes, relationships, and controls."""
+def _discover_calm_files(repo_root: Path) -> list[tuple[str, Path]]:
     root_real = repo_root.resolve()
+    discovered: dict[str, Path] = {}
+    for pattern in CALM_PATTERNS:
+        for safe_file in iter_contained_glob(repo_root, CALM_DIR_REL, pattern):
+            discovered.setdefault(safe_file.relative_to(root_real).as_posix(), safe_file)
+    return [(key, discovered[key]) for key in sorted(discovered)]
+
+
+def collect_calm(repo_root: Path) -> CalmEvidence:
+    """Collect FINOS CALM nodes, relationships, and controls from `{calm.json,*.calm.json}`."""
     sources: list[SourceDigest] = []
     nodes: list[CalmNode] = []
     relationships: list[CalmRelationship] = []
     controls: list[CalmControl] = []
-    for safe_file in iter_contained_glob(repo_root, CALM_DIR_REL, "*.calm.json"):
-        rel_posix = safe_file.relative_to(root_real).as_posix()
+    for rel_posix, safe_file in _discover_calm_files(repo_root):
         doc = load_json_strict(repo_root, rel_posix)
         if not isinstance(doc, dict):
             raise ComplianceBundleError(f"CALM document must be a JSON object: {rel_posix}")
@@ -118,50 +131,42 @@ def collect_calm(repo_root: Path) -> CalmEvidence:
     )
 
 
-def _summarize_sbom(repo_root: Path, rel_posix: str, safe_file: Path) -> SbomSummary:
+def _summarize_sbom_and_vex(
+    repo_root: Path, rel_posix: str, safe_file: Path
+) -> tuple[SbomSummary, list[VexStatement]]:
     doc = load_json_strict(repo_root, rel_posix)
     if not isinstance(doc, dict):
         raise ComplianceBundleError(f"CycloneDX SBOM must be a JSON object: {rel_posix}")
-    return SbomSummary(
+    summary = SbomSummary(
         source_file=rel_posix,
         sha256=sha256_file(safe_file),
         bom_format=str(doc.get("bomFormat", "CycloneDX")),
         spec_version=str(doc.get("specVersion", "unknown")),
         component_count=len(as_list(doc.get("components"))),
     )
+    return summary, extract_cyclonedx_vex(doc, rel_posix)
 
 
-def _collect_sboms(repo_root: Path) -> tuple[SbomSummary, ...]:
+def _discover_sbom_files(repo_root: Path) -> list[tuple[str, Path]]:
     root_real = repo_root.resolve()
     discovered: dict[str, Path] = {}
     for rel_dir in (Path("."), SBOM_DIR_REL):
-        for safe_file in iter_contained_glob(repo_root, rel_dir, "*.cdx.json"):
-            discovered.setdefault(safe_file.relative_to(root_real).as_posix(), safe_file)
-    return tuple(
-        _summarize_sbom(repo_root, rel_posix, discovered[rel_posix])
-        for rel_posix in sorted(discovered)
-    )
+        for pattern in SBOM_PATTERNS:
+            for safe_file in iter_contained_glob(repo_root, rel_dir, pattern):
+                discovered.setdefault(safe_file.relative_to(root_real).as_posix(), safe_file)
+    return [(key, discovered[key]) for key in sorted(discovered)]
 
 
-def _collect_openvex(repo_root: Path) -> OpenVexSummary | None:
-    if not path_present(repo_root / OPENVEX_REL):
-        return None
-    safe_file = resolve_contained_path(repo_root, OPENVEX_REL)
-    doc = load_json_strict(repo_root, OPENVEX_REL)
-    if not isinstance(doc, dict):
-        raise ComplianceBundleError("OpenVEX document must be a JSON object")
-    statements = as_list(doc.get("statements"))
-    counts: dict[str, int] = {}
-    for stmt in statements:
-        if isinstance(stmt, dict):
-            status = str(stmt.get("status", "unknown"))
-            counts[status] = counts.get(status, 0) + 1
-    return OpenVexSummary(
-        source_file=OPENVEX_REL.as_posix(),
-        sha256=sha256_file(safe_file),
-        statement_count=len(statements),
-        status_counts=tuple(sorted(counts.items())),
-    )
+def _collect_sboms_with_vex(
+    repo_root: Path,
+) -> tuple[tuple[SbomSummary, ...], list[VexStatement]]:
+    sboms: list[SbomSummary] = []
+    vex_items: list[VexStatement] = []
+    for rel_posix, safe_file in _discover_sbom_files(repo_root):
+        summary, statements = _summarize_sbom_and_vex(repo_root, rel_posix, safe_file)
+        sboms.append(summary)
+        vex_items.extend(statements)
+    return tuple(sboms), vex_items
 
 
 def _count_fleet_images(raw_images: Any) -> tuple[int, int]:
@@ -172,15 +177,13 @@ def _count_fleet_images(raw_images: Any) -> tuple[int, int]:
 
 def _summarize_fleet_lock(repo_root: Path, rel_path: Path) -> FleetLockSummary:
     safe_file = resolve_contained_path(repo_root, rel_path)
-    doc = load_json_strict(repo_root, rel_path)
-    if not isinstance(doc, dict):
-        raise ComplianceBundleError(f"fleet.lock.json must be a JSON object: {rel_path}")
+    doc = validate_fleet_lock_doc(load_json_strict(repo_root, rel_path), rel_path)
     total_images, certified = _count_fleet_images(doc.get("images"))
     raw_cert_at = doc.get("certified_at")
     return FleetLockSummary(
         source_file=rel_path.as_posix(),
         sha256=sha256_file(safe_file),
-        schema_version=str(doc.get("schema_version", "1.0")),
+        schema_version=str(doc["schema_version"]),
         manifest_sha256=str(doc.get("manifest_sha256", "")),
         certified_at=str(raw_cert_at) if raw_cert_at is not None else None,
         total_images=total_images,
@@ -196,9 +199,17 @@ def _collect_fleet_lock(repo_root: Path) -> FleetLockSummary | None:
 
 
 def collect_supply_chain(repo_root: Path) -> SupplyChainEvidence:
-    """Collect CycloneDX SBOMs, OpenVEX statements, and optional fleet.lock.json."""
+    """Collect CycloneDX SBOM/VEX, OpenVEX v0.2.0 docs, and optional fleet.lock.json."""
+    sboms, cdx_vex = _collect_sboms_with_vex(repo_root)
+    openvex_docs, openvex_stmts = collect_openvex_docs(repo_root)
+    combined_vex = sorted(
+        (*cdx_vex, *openvex_stmts),
+        key=lambda item: (item.vulnerability_id, item.source_file, item.status),
+    )
     return SupplyChainEvidence(
-        sboms=_collect_sboms(repo_root),
-        openvex=_collect_openvex(repo_root),
+        sboms=sboms,
+        openvex=openvex_docs[0] if openvex_docs else None,
         fleet_lock=_collect_fleet_lock(repo_root),
+        openvex_docs=openvex_docs,
+        vex_statements=tuple(combined_vex),
     )

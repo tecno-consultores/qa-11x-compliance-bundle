@@ -1,0 +1,263 @@
+{
+  "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+  "metadata": [
+    {
+      "qa-11x": {
+        "standard": "QA-11X v3.20",
+        "version": "0.3.0",
+        "project": "qa-11x-compliance-bundle",
+        "tier": "enterprise",
+        "owner": "Tecno Consultores"
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "unique-id": "local-operator",
+      "node-type": "actor",
+      "name": "Local Operator / Auditor (QA-GIT-GATE-01)",
+      "description": "Human operator or auditor invoking build, verify, or inspect offline from a standalone Git checkout or local Architecture: all Debian package with zero cloud upload.",
+      "interfaces": [
+        {
+          "unique-id": "operator-cli-shell"
+        }
+      ]
+    },
+    {
+      "unique-id": "compliance-host-wrapper",
+      "node-type": "service",
+      "name": "Rule Zero Host Wrapper (scripts/compliance-bundle.sh)",
+      "description": "Executable (100755) Bash host wrapper resolving dual-mode Git-clone/.deb roots via readlink -f, refusing host root, and launching pinned non-root offline (--network none --read-only) containers.",
+      "interfaces": [
+        {
+          "unique-id": "wrapper-cli-entrypoint"
+        },
+        {
+          "unique-id": "wrapper-python-dispatch"
+        }
+      ]
+    },
+    {
+      "unique-id": "compliance-python-engine",
+      "node-type": "service",
+      "name": "Pure Python 3.15 Stdlib Compliance Engine (src/compliance_bundle)",
+      "description": "Zero-dependency Python 3.15 stdlib collector, R6 SARIF/R5 SBOM/CALM/CI-gate/VEX normalizer, NIST OSCAL 1.1.3 builder, scoped EARS traceability generator, SLSA v1/v1.1 VSA provenance emitter, and fail-closed offline verifier.",
+      "interfaces": [
+        {
+          "unique-id": "engine-cli-entrypoint"
+        },
+        {
+          "unique-id": "engine-ro-collector"
+        },
+        {
+          "unique-id": "engine-atomic-output"
+        }
+      ]
+    },
+    {
+      "unique-id": "observed-qa11x-repo",
+      "node-type": "database",
+      "name": "Observed QA-11X Source Repository (:ro)",
+      "description": "Read-only mounted target repository supplying pr_verdict_attestation.json (R1), SARIF 2.1.0 (R6), EARS specs, FINOS CALM, CycloneDX SBOM/VEX (R5), OpenVEX v0.2.0, ci_gate_result.json (1.0.0), and fleet.lock.json (1.0).",
+      "interfaces": [
+        {
+          "unique-id": "repo-ro-files"
+        }
+      ]
+    },
+    {
+      "unique-id": "deterministic-bundle-store",
+      "node-type": "database",
+      "name": "Local Release Evidence Bundle & .tar.gz Output",
+      "description": "Local filesystem output storing bit-for-bit deterministic OSCAL 1.1.3 assessment-results, traceability-matrix.{json,csv}, two-record provenance.intoto.jsonl, EXECUTIVE_AUDIT_REPORT.md, bundle-manifest.json, and mtime=0 .tar.gz with zero source code.",
+      "interfaces": [
+        {
+          "unique-id": "bundle-atomic-files"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "rel-operator-to-wrapper",
+      "description": "Local operator invokes scripts/compliance-bundle.sh or /usr/bin/qa-11x-compliance-bundle as a non-root user.",
+      "metadata": {
+        "protocol": "CLI",
+        "transport": "POSIX Bash"
+      },
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "local-operator",
+            "interfaces": [
+              "operator-cli-shell"
+            ]
+          },
+          "destination": {
+            "node": "compliance-host-wrapper",
+            "interfaces": [
+              "wrapper-cli-entrypoint"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-wrapper-to-engine",
+      "description": "Host wrapper launches pinned sinfallas/base-python-uv:3.15 (--rm --restart=no --network none --read-only --cap-drop=ALL) mounting /app:ro and propagating HMAC keys strictly by environment variable name.",
+      "metadata": {
+        "protocol": "CLI",
+        "transport": "Docker CLI (Rule Zero Offline)"
+      },
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "compliance-host-wrapper",
+            "interfaces": [
+              "wrapper-python-dispatch"
+            ]
+          },
+          "destination": {
+            "node": "compliance-python-engine",
+            "interfaces": [
+              "engine-cli-entrypoint"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-engine-reads-repo",
+      "description": "Pure Python 3.15 stdlib collectors read QA-11X metadata artifacts strictly read-only under SEC-PATH-01 containment, duplicate JSON key rejection, and SEC-06 redaction.",
+      "metadata": {
+        "protocol": "POSIX",
+        "transport": "Read-Only Bind Mount (:ro)"
+      },
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "compliance-python-engine",
+            "interfaces": [
+              "engine-ro-collector"
+            ]
+          },
+          "destination": {
+            "node": "observed-qa11x-repo",
+            "interfaces": [
+              "repo-ro-files"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-engine-writes-bundle",
+      "description": "Engine writes deterministic NIST OSCAL 1.1.3, traceability, SLSA v1/v1.1 VSA provenance, manifest, and mtime=0 .tar.gz atomically via tempfile.mkstemp + os.replace with zero source code.",
+      "metadata": {
+        "protocol": "POSIX",
+        "transport": "Atomic File Replace (mkstemp)"
+      },
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "compliance-python-engine",
+            "interfaces": [
+              "engine-atomic-output"
+            ]
+          },
+          "destination": {
+            "node": "deterministic-bundle-store",
+            "interfaces": [
+              "bundle-atomic-files"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "controls": {
+    "rule-zero-offline-docker": {
+      "description": "All bundling, verification, QA linting, embedded lab, mutation testing, and .deb packaging execute inside @sha256-pinned non-root offline Docker containers serialized 1 at a time with zero docker.sock mounts and 100755 wrapper permissions (QA-GIT-MODE-01).",
+      "nodes": [
+        "compliance-host-wrapper",
+        "compliance-python-engine"
+      ],
+      "relationships": [
+        "rel-wrapper-to-engine"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "QA-RULE-ZERO",
+            "name": "Rule Zero Offline Ephemeral Non-Root Execution",
+            "description": "Enforce --rm --restart=no --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges:true, host non-root guard, readlink -f dual-mode resolution, and 100755 script mode."
+          }
+        }
+      ]
+    },
+    "sec-path-01-containment": {
+      "description": "Strict SEC-PATH-01 workspace containment rejecting symlinks escaping repo root, NUL bytes, path traversal in SARIF URIs or .tar.gz archives, and duplicate JSON keys.",
+      "nodes": [
+        "compliance-python-engine",
+        "observed-qa11x-repo",
+        "deterministic-bundle-store"
+      ],
+      "relationships": [
+        "rel-engine-reads-repo",
+        "rel-engine-writes-bundle"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "SEC-PATH-01",
+            "name": "Strict Path Containment, Safe Tar Extraction & Duplicate-Key Rejection",
+            "description": "Prevent path traversal, escaping symlinks, unsafe tar members, and duplicate JSON keys fail-closed across collectors and verify_bundle."
+          }
+        }
+      ]
+    },
+    "sec-06-zero-source-privacy": {
+      "description": "Zero source-code packaging (SEC-06): fail closed on forbidden SARIF source fields (snippet, contextRegion, contents, rendered), scrub secrets (Bearer, npm_, xoxb-, Azure SAS, PEM, JWT, home paths), and verify zero unredacted leaks offline.",
+      "nodes": [
+        "compliance-python-engine",
+        "deterministic-bundle-store"
+      ],
+      "relationships": [
+        "rel-engine-reads-repo",
+        "rel-engine-writes-bundle"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "SEC-06",
+            "name": "Zero Source-Code Packaging & Secret Redaction",
+            "description": "Reject source snippets fail-closed, scrub credentials and local home paths, and emit strictly metadata-only compliance bundles."
+          }
+        }
+      ]
+    },
+    "git-closure-local-sovereignty": {
+      "description": "100% local operator sovereignty (QA-GIT-GATE-01): read-only verification CI with SHA-40 pinned actions, local-only Architecture: all .deb builds, zero cloud GRC uploads, and zero automated git push.",
+      "nodes": [
+        "local-operator",
+        "compliance-host-wrapper"
+      ],
+      "relationships": [
+        "rel-operator-to-wrapper"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "QA-GIT-GATE-01",
+            "name": "Local Sovereignty & Verification-Only CI Gate",
+            "description": "Keep CI strictly read-only verification and require explicit local human action for packaging, commits, and pushes."
+          }
+        }
+      ]
+    }
+  }
+}

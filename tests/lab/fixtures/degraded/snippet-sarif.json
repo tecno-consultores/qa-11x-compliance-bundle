@@ -1,0 +1,28 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "mutant-scanner" } },
+      "results": [
+        {
+          "ruleId": "SEC-10",
+          "level": "error",
+          "message": {
+            "text": "Exposed Bearer fake-degraded-token-9999 and npm_fakeDegradedToken01"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "src/leak.py" },
+                "region": {
+                  "startLine": 4,
+                  "snippet": { "text": "RAW_SOURCE_SNIPPET_MUST_FAIL_CLOSED" }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
