@@ -9,6 +9,8 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
 ### Añadido
 - **Especificación EARS Aprobada y Modelo FINOS CALM `1.2`:** Añadidos [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`SPEC-COMPLIANCE-V020-V030`, `REQ-001`..`REQ-008`) y [`architecture/qa-11x-compliance-bundle.calm.json`](architecture/qa-11x-compliance-bundle.calm.json).
 - **Capacidades de Hito 1 (`v0.2.0`) y Hito 2 (`v0.3.0`) (stdlib puro Python 3.15, `dependencies = []`):**
