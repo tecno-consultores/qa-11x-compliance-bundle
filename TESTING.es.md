@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores) -->
 
-# Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-compliance-bundle` (`v0.3.0`)
+# Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-compliance-bundle` (`v1.0.0`)
 
 - **Tier QA-11X:** `enterprise` (`tierConfirmedByUser: true` en `.qa-11x.json`)
 - **Stacks:** `python` (Python 3.15 stdlib puro, `dependencies = []`) + `bash-scripts`
@@ -37,15 +37,15 @@
 
 ---
 
-## Tablero Verificado de Liberación (`v0.3.0`)
+## Tablero Verificado de Liberación (`v1.0.0`)
 
 | Suite | Objetivo | Cobertura / Métrica |
 | :--- | :---: | :--- |
 | Análisis Estático Python (`ruff`, `mypy --strict`, `radon CC/MI`, `bandit`) | **PASS** | `0` hallazgos, `CC <= 5`, Radon MI Grado `A` en cada módulo |
 | Análisis Estático Bash (`shellcheck -x`, `shfmt -i 2 -ci -d`, `QA-GIT-MODE-01`) | **PASS** | `0` advertencias, `scripts/compliance-bundle.sh` en modo `100755` |
-| Pruebas Unitarias Python (`pytest --cov-branch`) | **PASS** | `48/48` aprobadas, `98.22%` cobertura líneas y ramas (`>= 95.0%`), tokens literales `REQ-001`..`REQ-008` |
-| Pruebas Unitarias Bash (`BATS-core` + `kcov` rootless) | **PASS** | `6/6` aprobadas, `100.00%` cobertura de líneas (`readlink -f`, verify dir y `.tar.gz`) |
-| Laboratorio Embebido Offline (`make qa-lab`) | **PASS** | `0.07s` (`< 60s`), Zero-Footprint, determinismo bit a bit doble build, `0` fugas |
+| Pruebas Unitarias Python (`pytest --cov-branch`) | **PASS** | `51/51` aprobadas (incl. `3` pruebas de esquemas JSON v1.0.0 y puente Hub), `98.22%` cobertura líneas y ramas (`>= 95.0%`) |
+| Pruebas Unitarias Bash (`BATS-core` + `kcov` rootless) | **PASS** | `6/6` aprobadas, `100.00%` cobertura de líneas (`157/157`, `readlink -f`, verify dir y `.tar.gz`) |
+| Laboratorio Embebido Offline (`make qa-lab`) | **PASS** | `0.08s` (`< 60s`), Zero-Footprint, determinismo bit a bit doble build, `0` fugas |
 | Compuerta de Mutación Offline (`make qa-mutation`) | **PASS** | `84.72%` MSI (`3,193` eliminados / `576` sobrevivientes, `>= 80.0%`, sin red `--network none`) |
-| Smoke de Paquete Debian Local (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_0.3.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` y smoke offline verificados |
-| Gobernanza, CALM y AST (`certify_11x_gate`) | **PASS** | `tier: enterprise` (`0` bloqueos), FINOS CALM (`5` nodos / `4` relaciones / `4` controles), Graphify (`686` nodos / `1,960` aristas) |
+| Smoke de Paquete Debian Local (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_1.0.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` y smoke offline verificados |
+| Gobernanza, CALM y Seguridad | **PASS** | `tier: enterprise` (`0` bloqueos), FINOS CALM `1.2` (`1.0.0`, `5` nodos / `4` relaciones / `4` controles), `0` hallazgos STIG/OWASP |

@@ -12,7 +12,7 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A — Standard QA-11X):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que mantenedores y agentes IA vean prioridades vigentes sin ruido histórico.
 > 2. Cuando un hito alcanza `100%`, sus entregables se resumen bajo `## [Unreleased]` en [`CHANGELOG.es.md`](CHANGELOG.es.md) (con espejo en `CHANGELOG.md`) y se gradúa fuera de `ROADMAP.{md,es.md}`.
-> 3. **Historial Entregado (`v0.1.0–v0.3.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
+> 3. **Historial Entregado (`v0.1.0–v1.0.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
 
 ---
 
@@ -20,15 +20,14 @@
 
 | Hito | Alcance, Versión Objetivo, Ola y Dependencias | Prioridad y Criterios de Salida Verificables | Estado | Progreso |
 | :--- | :--- | :--- | :---: | :---: |
-| **Hito 3** | `v1.0.0` (**Ola 3**, deps: `v0.3.0` + `qa-11x-hub` + `qa-11x-lab` E2E) — Contratos `v1` Congelados, Puente Metadata Hub y Certificación Ecosistémica | **Media** · `bundle-manifest.json` solo-metadatos aceptado por `qa-11x-hub`, certificado en `qa-11x-lab` `E2E-01`/`E2E-02`, `>= 95%` cob., `0` código fuente | ⏳ Pendiente | `0%` |
+| **Backlog Post-`v1.0.0`** | `v1.1.0+` (Opcional / Pospuesto) — Recolectores Aditivos de Evidencia y Mantenimiento | **Baja** · Estrictamente aditivo sobre los esquemas `v1` congelados (`schemas/*.schema.json`), `0` código fuente | ⏳ Pendiente | `0%` |
 
 ---
 
-## ⏳ Hito 3: `v1.0.0` — Contratos `v1` Congelados, Puente Metadata Hub y Certificación Ecosistémica
+## ⏳ Backlog Post-`v1.0.0` (Opcional / Pospuesto)
 
-- [ ] Congelar los contratos versionados del paquete (`bundle-manifest.json` `schema_version: 1`, `traceability-matrix.json` `schema_version: 1`, NIST OSCAL `1.1.3`, in-toto Statement v1 / SLSA v1.1) con pruebas unitarias y BATS de retrocompatibilidad.
-- [ ] Verificar compatibilidad directa solo-metadatos de `bundle-manifest.json` (`verdict`, `manifest_sha256`, contadores resumen — estrictamente cero código fuente) con `qa-11x-hub` (`POST /api/v1/ingest/compliance-manifest`).
-- [ ] Certificar `v1.0.0` extremo a extremo dentro de `qa-11x-lab` `E2E-01`/`E2E-02` con `>= 95%` de cobertura Python en líneas/ramas, `>= 95%` en `kcov` rootless Bash, `>= 80%` MSI, `0` hallazgos STIG/OWASP y paridad `QA-GIT-MODE-01` (`100755`) en `scripts/compliance-bundle.sh`.
+- [ ] Seguir futuras versiones menores de NIST OSCAL `1.x` y CycloneDX `1.7+` de forma aditiva sin romper `bundle-manifest.json` (`schema_version: 1`) ni `traceability-matrix.json` (`schema_version: 1`).
+- [ ] Evaluar mapeos cruzados opcionales post-`v1.0.0` solo bajo solicitud explícita preservando stdlib puro Python 3.15 (`dependencies = []`) y `0` empaquetado de código fuente.
 
 ---
 

@@ -9,6 +9,15 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
+### Añadido
+- Esquemas JSON Draft 2020-12 congelados bajo `schemas/`: `bundle-manifest.v1.schema.json` (`schema_version: 1`, solo-metadatos), `traceability-matrix.v1.schema.json` (`schema_version: 1`) y `provenance-statement.v1.schema.json` (in-toto Statement v1 / SLSA v1 y v1.1 VSA).
+- Suite offline de congelación `v1.0.0` y puente con Hub (`tests/test_v100_contract_freeze.unit.py`) validando conformidad NIST OSCAL `1.1.3` + esquemas congelados, paridad canónica byte a byte SHA-256/HMAC con `qa-11x-hub` (`POST /api/v1/ingest/compliance-manifest`) sin código fuente y rechazo fail-closed de mutaciones con ruptura.
+
+### Cambiado
+- Graduado el Hito 3 (`v1.0.0`) en `pyproject.toml`, `src/compliance_bundle/__init__.py`, `architecture/qa-11x-compliance-bundle.calm.json` y empaquetado local `.deb` (`qa-11x-compliance-bundle_1.0.0_all.deb` + `SHA256SUMS` + smoke offline verificado; `51/51` Pytest `98.22%` cob., `6/6` BATS `100.00%` `kcov`, `make qa-lab` `0.08s` Zero-Footprint).
+
 ## [0.3.0] - 2026-12-14
 
 ### Añadido

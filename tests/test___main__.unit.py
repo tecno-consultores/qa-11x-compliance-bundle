@@ -25,4 +25,4 @@ def test_req_006_python_module_entrypoint() -> None:
         check=False,
     )
     assert proc.returncode == 0
-    assert "qa-11x-compliance-bundle 0.3.0" in proc.stdout
+    assert "qa-11x-compliance-bundle 1.0.0" in proc.stdout

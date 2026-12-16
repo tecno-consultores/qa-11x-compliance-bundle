@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores) -->
 
-# Testing Strategy & Scoreboard (`TESTING.md`) — `qa-11x-compliance-bundle` (`v0.3.0`)
+# Testing Strategy & Scoreboard (`TESTING.md`) — `qa-11x-compliance-bundle` (`v1.0.0`)
 
 - **QA-11X Tier:** `enterprise` (`tierConfirmedByUser: true` in `.qa-11x.json`)
 - **Stacks:** `python` (Python 3.15 pure stdlib, `dependencies = []`) + `bash-scripts`
@@ -37,15 +37,15 @@
 
 ---
 
-## Verified Release Scoreboard (`v0.3.0`)
+## Verified Release Scoreboard (`v1.0.0`)
 
 | Suite | Gate Target | Coverage / Metric |
 | :--- | :---: | :--- |
 | Python Static (`ruff`, `mypy --strict`, `radon CC/MI`, `bandit`) | **PASS** | `0` issues, `CC <= 5`, Radon MI Grade `A` across every module |
 | Bash Static (`shellcheck -x`, `shfmt -i 2 -ci -d`, `QA-GIT-MODE-01`) | **PASS** | `0` warnings, `scripts/compliance-bundle.sh` mode `100755` |
-| Python Unit (`pytest --cov-branch`) | **PASS** | `48/48` passed, `98.22%` line & branch coverage (`>= 95.0%`), literal `REQ-001`..`REQ-008` tokens |
-| Bash Unit (`BATS-core` + rootless `kcov`) | **PASS** | `6/6` passed, `100.00%` line coverage (`readlink -f`, dir + `.tar.gz` verify) |
-| Embedded Offline Lab (`make qa-lab`) | **PASS** | `0.07s` (`< 60s`), Zero-Footprint, bit-for-bit double-build determinism, `0` leaks |
+| Python Unit (`pytest --cov-branch`) | **PASS** | `51/51` passed (incl. `3` frozen JSON Schema v1.0.0 & Hub bridge tests), `98.22%` line & branch coverage (`>= 95.0%`) |
+| Bash Unit (`BATS-core` + rootless `kcov`) | **PASS** | `6/6` passed, `100.00%` line coverage (`157/157`, `readlink -f`, dir + `.tar.gz` verify) |
+| Embedded Offline Lab (`make qa-lab`) | **PASS** | `0.08s` (`< 60s`), Zero-Footprint, bit-for-bit double-build determinism, `0` leaks |
 | Offline Mutation Gate (`make qa-mutation`) | **PASS** | `84.72%` MSI (`3,193` killed / `576` survived, `>= 80.0%`, offline `--network none`) |
-| Local Debian Package Smoke (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_0.3.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` & offline smoke verified |
-| Governance, CALM & AST (`certify_11x_gate`) | **PASS** | `tier: enterprise` (`0` blockers), FINOS CALM (`5` nodes / `4` relationships / `4` controls), Graphify (`686` nodes / `1,960` edges) |
+| Local Debian Package Smoke (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_1.0.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` & offline smoke verified |
+| Governance, CALM & Security | **PASS** | `tier: enterprise` (`0` blockers), FINOS CALM `1.2` (`1.0.0`, `5` nodes / `4` relationships / `4` controls), `0` STIG/OWASP findings |

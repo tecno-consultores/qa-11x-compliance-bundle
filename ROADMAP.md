@@ -12,7 +12,7 @@
 > **LIVING ROADMAP POLICY (Pattern A — Standard QA-11X):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so maintainers and AI agents see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize deliverables under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) (and mirror in `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}`.
-> 3. **Delivered History (`v0.1.0–v0.3.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
+> 3. **Delivered History (`v0.1.0–v1.0.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
 
 ---
 
@@ -20,15 +20,14 @@
 
 | Milestone | Scope, Target Release, Wave & Dependencies | Priority & Verifiable Exit Criteria | Status | Progress |
 | :--- | :--- | :--- | :---: | :---: |
-| **Milestone 3** | `v1.0.0` (**Wave 3**, deps: `v0.3.0` + `qa-11x-hub` + `qa-11x-lab` E2E) — Frozen `v1` Contracts, Hub Metadata Bridge & Ecosystem Certification | **Medium** · `bundle-manifest.json` metadata-only accepted by `qa-11x-hub`, certified in `qa-11x-lab` `E2E-01`/`E2E-02`, `>= 95%` cov, `0` source code | ⏳ Pending | `0%` |
+| **Post-`v1.0.0` Backlog** | `v1.1.0+` (Optional / Deferred) — Additive Evidence Collectors & Maintenance | **Low** · Strictly additive within frozen `v1` schemas (`schemas/*.schema.json`), `0` source code | ⏳ Pending | `0%` |
 
 ---
 
-## ⏳ Milestone 3: `v1.0.0` — Frozen `v1` Contracts, Hub Metadata Bridge & Ecosystem Certification
+## ⏳ Post-`v1.0.0` Backlog (Optional / Deferred)
 
-- [ ] Freeze versioned bundle contracts (`bundle-manifest.json` `schema_version: 1`, `traceability-matrix.json` `schema_version: 1`, NIST OSCAL `1.1.3`, in-toto Statement v1 / SLSA v1.1) with backward-compatibility unit and BATS tests.
-- [ ] Verify direct metadata-only compatibility of `bundle-manifest.json` (`verdict`, `manifest_sha256`, summary counts — strictly zero source code) with `qa-11x-hub` (`POST /api/v1/ingest/compliance-manifest`).
-- [ ] Certify `v1.0.0` end-to-end inside `qa-11x-lab` `E2E-01`/`E2E-02` with `>= 95%` Python line+branch coverage, `>= 95%` rootless `kcov` Bash coverage, `>= 80%` MSI, `0` STIG/OWASP findings, and `QA-GIT-MODE-01` (`100755`) parity on `scripts/compliance-bundle.sh`.
+- [ ] Track future NIST OSCAL `1.x` minor releases and CycloneDX `1.7+` additive fields without breaking `bundle-manifest.json` (`schema_version: 1`) or `traceability-matrix.json` (`schema_version: 1`).
+- [ ] Evaluate optional post-`v1.0.0` control crosswalks only if requested while maintaining pure Python 3.15 stdlib (`dependencies = []`) and `0` source code packaging.
 
 ---
 

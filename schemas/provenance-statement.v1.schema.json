@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qa-11x.tecnoconsultores.net/schemas/provenance-statement.v1.schema.json",
+  "title": "QA-11X in-toto Statement v1 (SLSA Provenance v1 / SLSA v1.1 VSA)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["_type", "subject", "predicateType", "predicate"],
+  "properties": {
+    "_type": { "const": "https://in-toto.io/Statement/v1" },
+    "subject": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "digest"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "digest": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sha256"],
+            "properties": {
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    },
+    "predicateType": {
+      "type": "string",
+      "enum": [
+        "https://slsa.dev/provenance/v1",
+        "https://slsa.dev/verification_summary/v1"
+      ]
+    },
+    "predicate": { "type": "object" }
+  }
+}

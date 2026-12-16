@@ -112,7 +112,7 @@ EOF
 
   run "${sym_dir}/qa-11x-compliance-bundle" --version
   assert_success
-  assert_output --partial "qa-11x-compliance-bundle 0.3.0"
+  assert_output --partial "qa-11x-compliance-bundle 1.0.0"
 }
 
 @test "help and bare invocation exit 0 with usage" {
@@ -192,7 +192,7 @@ EOF
 
   run bash "${SCRIPT}" --version
   assert_success
-  assert_output --partial "qa-11x-compliance-bundle 0.3.0"
+  assert_output --partial "qa-11x-compliance-bundle 1.0.0"
 
   local sample_repo="${BATS_TEST_TMPDIR}/sample-repo"
   local out_dir="${BATS_TEST_TMPDIR}/bundle-out"

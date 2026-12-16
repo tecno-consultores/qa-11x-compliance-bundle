@@ -87,7 +87,7 @@ qa-mutation:
 		work="/tmp/mutmut-work"; \
 		rm -rf "$$work" && mkdir -p "$$work"; \
 		cp pyproject.toml .qa-11x.json README.md README.es.md "$$work/"; \
-		cp -r architecture packaging src tests "$$work/"; \
+		cp -r architecture packaging schemas src tests "$$work/"; \
 		rm -rf "$$work/tests/bats" "$$work/tests/lab"; \
 		cd "$$work"; \
 		mutmut run || true; \

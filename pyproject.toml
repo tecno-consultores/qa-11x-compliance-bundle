@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qa-11x-compliance-bundle"
-version = "0.3.0"
+version = "1.0.0"
 description = "Local-first, cryptographically verifiable NIST OSCAL 1.1.3 Release Evidence Bundler for the QA-11X DevSecOps ecosystem."
 readme = "README.md"
 license = { text = "MIT" }
@@ -79,7 +79,7 @@ do_not_mutate = [
   "src/compliance_bundle/_models.py",
   "src/compliance_bundle/report.py",
 ]
-also_copy = [".qa-11x.json", "architecture", "packaging", "README.md", "README.es.md"]
+also_copy = [".qa-11x.json", "architecture", "packaging", "schemas", "README.md", "README.es.md"]
 pytest_add_cli_args = ["-x", "--ignore=tests/lab"]
 pytest_add_cli_args_test_selection = ["tests/"]
 
