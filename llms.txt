@@ -1,0 +1,27 @@
+# qa-11x-compliance-bundle (AI Agent Reference)
+
+> Deterministic zero-source NIST OSCAL 1.1.3 Assessment Results, traceability matrix (`JSON`/`CSV`), and SLSA/in-toto Release Evidence Bundler (`MIT`, `tier: enterprise`, pure Python 3.15 stdlib, `dependencies = []`).
+
+## Primary CLI Entrypoint (`./scripts/compliance-bundle.sh`, `100755`)
+Runs strictly offline (`--network none`, `--read-only`, non-root) inside pinned `sinfallas/base-python-uv:3.15`:
+- `./scripts/compliance-bundle.sh build --repo <dir> --output <dir> [--lang en|es] [--timestamp <iso8601>] [--frameworks <csv>] [--archive [path]] [--json]`
+  - Mounts `--repo` read-only (`:ro`); never packages source code (`SEC-06`).
+  - `--frameworks`: comma-separated list (`stig`, `asvs`, `iso27001`, `soc2`, `eu-cra`, `dora`, `all`; default `stig,asvs` preserves v1.0.0 bit-for-bit output; links OpenVEX v0.2.0 to `EU-CRA` / `ISO 27001 A.8.8`).
+- `./scripts/compliance-bundle.sh verify --bundle <dir|tar.gz> [--require-signature] [--json]`
+  - Verifies SHA-256 digests in `bundle-manifest.json`, `provenance.intoto.jsonl`, and optional HMAC-SHA256 / Cosign sidecar signatures.
+- `./scripts/compliance-bundle.sh inspect --bundle <dir> [--json]` — Read-only bundle metadata summary.
+- `./scripts/compliance-bundle.sh --version` | `--help`
+- Env vars (never CLI argv): `QA11X_ATTESTATION_KEY`, `COMPLIANCE_SIGNING_KEY`.
+
+## Exit Codes & Outputs
+- Exit codes: `0` PASS, `1` verification/tamper/missing-evidence failure, `2` CLI/path (`SEC-PATH-01`) error.
+- Deterministic outputs (bit-identical for fixed `--timestamp`): `oscal-assessment-results.json`, `traceability-matrix.{json,csv}`, `provenance.intoto.jsonl`, `bundle-manifest.json` (`schema_version: 1`, `manifest_sha256`), optional `.tar.gz`, optional detached `.cosign.bundle` sidecars (Wave 5).
+- Consumer: `qa-11x-hub` ingests metadata-only `bundle-manifest.json`.
+
+## Offline QA & Embedded Lab (Rule Zero Docker)
+- `make qa-all` — Ruff (`C901 <= 5`), Radon Grade A, `mypy --strict`, Bandit, Pytest (`>= 95%` line+branch), ShellCheck, shfmt, BATS/kcov (`>= 95%`).
+- `make qa-lab` — Embedded trimodal offline lab (`tests/lab/`, `< 60s`, `--network none`, Zero-Footprint).
+
+## Invariants & Human Docs
+- Pure Python 3.15 stdlib (`dependencies = []`); zero source-code packaging; strict duplicate JSON key rejection & `SEC-06` redaction; Launchpad.net manual `.deb` packaging only (zero `.deb` GitHub Actions); local `git commit` only (`QA-GIT-GATE-01`).
+- Human docs: `README.md`, `README.es.md`, `TESTING.md`, `TESTING.es.md`, `ROADMAP.md`, `ROADMAP.es.md`, `AGENTS.md`.
