@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores) -->
 
-# Testing Strategy & Scoreboard (`TESTING.md`) — `qa-11x-compliance-bundle` (`v1.0.0`)
+# Testing Strategy & Scoreboard (`TESTING.md`) — `qa-11x-compliance-bundle` (`v1.1.0`)
 
 - **QA-11X Tier:** `enterprise` (`tierConfirmedByUser: true` in `.qa-11x.json`)
 - **Stacks:** `python` (Python 3.15 pure stdlib, `dependencies = []`) + `bash-scripts`
-- **Active Feature Spec:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`REQ-001`..`REQ-008`)
+- **Active Feature Specs:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`REQ-001`..`REQ-008`) · [`docs/specs/features/v110-multi-framework-oscal.spec.md`](docs/specs/features/v110-multi-framework-oscal.spec.md) (`REQ-001`..`REQ-006`)
 - **Rule Zero:** 100% of linters, typecheckers, unit suites, BATS/kcov, embedded lab, mutation gates, and Debian packaging smoke checks run inside digest-pinned, non-root, offline (`network_mode: none`) ephemeral Docker containers serialized one container at a time (`QA_MAX_CONCURRENT_CONTAINERS=1`).
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](TESTING.es.md)
@@ -37,15 +37,15 @@
 
 ---
 
-## Verified Release Scoreboard (`v1.0.0`)
+## Verified Release Scoreboard (`v1.1.0`)
 
 | Suite | Gate Target | Coverage / Metric |
 | :--- | :---: | :--- |
 | Python Static (`ruff`, `mypy --strict`, `radon CC/MI`, `bandit`) | **PASS** | `0` issues, `CC <= 5`, Radon MI Grade `A` across every module |
 | Bash Static (`shellcheck -x`, `shfmt -i 2 -ci -d`, `QA-GIT-MODE-01`) | **PASS** | `0` warnings, `scripts/compliance-bundle.sh` mode `100755` |
-| Python Unit (`pytest --cov-branch`) | **PASS** | `51/51` passed (incl. `3` frozen JSON Schema v1.0.0 & Hub bridge tests), `98.22%` line & branch coverage (`>= 95.0%`) |
-| Bash Unit (`BATS-core` + rootless `kcov`) | **PASS** | `6/6` passed, `100.00%` line coverage (`157/157`, `readlink -f`, dir + `.tar.gz` verify) |
-| Embedded Offline Lab (`make qa-lab`) | **PASS** | `0.08s` (`< 60s`), Zero-Footprint, bit-for-bit double-build determinism, `0` leaks |
-| Offline Mutation Gate (`make qa-mutation`) | **PASS** | `84.72%` MSI (`3,193` killed / `576` survived, `>= 80.0%`, offline `--network none`) |
-| Local Debian Package Smoke (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_1.0.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` & offline smoke verified |
-| Governance, CALM & Security | **PASS** | `tier: enterprise` (`0` blockers), FINOS CALM `1.2` (`1.0.0`, `5` nodes / `4` relationships / `4` controls), `0` STIG/OWASP findings |
+| Python Unit (`pytest --cov-branch`) | **PASS** | `59/59` passed (incl. multi-framework `--frameworks` & `v1.0.0` bit-for-bit default parity), `98.34%` line & branch coverage (`>= 95.0%`) |
+| Bash Unit (`BATS-core` + rootless `kcov`) | **PASS** | `7/7` passed, `100.00%` line coverage (`163/163`, `readlink -f`, `--frameworks`, dir + `.tar.gz` verify) |
+| Embedded Offline Lab (`make qa-lab`) | **PASS** | `0.10s` (`< 60s`), Zero-Footprint, bit-for-bit double-build determinism (`stig,asvs` & `all`), `0` leaks |
+| Offline Mutation Gate (`make qa-mutation`) | **PASS** | `87.44%` MSI (`3,397` killed / `488` survived, `>= 80.0%`, offline `--network none`) |
+| Local Debian Package Smoke (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_1.1.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` & offline smoke verified |
+| Governance, CALM & Security | **PASS** | `tier: enterprise` (`0` blockers), FINOS CALM `1.2` (`1.1.0`, `5` nodes / `4` relationships / `4` controls), `0` STIG/OWASP findings |

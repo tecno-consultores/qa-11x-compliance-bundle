@@ -23,7 +23,7 @@ usage() {
 Usage: ./scripts/compliance-bundle.sh <command> [options]
 
 Commands:
-  build --repo <dir> --output <dir> [--lang en|es] [--timestamp <iso8601>] [--archive [path]] [--json]
+  build --repo <dir> --output <dir> [--lang en|es] [--timestamp <iso8601>] [--frameworks <csv>] [--archive [path]] [--json]
       Collect QA-11X evidence read-only (--repo :ro) and emit a deterministic
       NIST OSCAL 1.1.3 Release Evidence Bundle offline (--network none).
 
@@ -95,6 +95,7 @@ cmd_build() {
   local output=""
   local lang="en"
   local timestamp=""
+  local frameworks=""
   local archive_enabled=0
   local archive_path=""
   local json_mode=0
@@ -119,6 +120,11 @@ cmd_build() {
       --timestamp)
         [ "$#" -ge 2 ] || die "--timestamp requires an ISO-8601 value"
         timestamp="$2"
+        shift 2
+        ;;
+      --frameworks)
+        [ "$#" -ge 2 ] || die "--frameworks requires a comma-separated list"
+        frameworks="$2"
         shift 2
         ;;
       --archive)
@@ -151,6 +157,9 @@ cmd_build() {
   local cli_args=(build --repo /repo --repo-name "${repo_name}" --output /out --lang "${lang}")
   if [ -n "${timestamp}" ]; then
     cli_args+=(--timestamp "${timestamp}")
+  fi
+  if [ -n "${frameworks}" ]; then
+    cli_args+=(--frameworks "${frameworks}")
   fi
   if [ "${archive_enabled}" -eq 1 ]; then
     local target_archive="${archive_path:-${abs_output}.tar.gz}"

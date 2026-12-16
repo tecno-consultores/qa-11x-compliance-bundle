@@ -8,7 +8,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from compliance_bundle.collectors import AttestationEvidence, CiGateEvidence, CollectedEvidence
-from compliance_bundle.control_catalog import lookup_control
+from compliance_bundle.control_catalog import (
+    DEFAULT_FRAMEWORKS,
+    FRAMEWORK_LABELS,
+    is_default_frameworks,
+    lookup_control,
+)
 from compliance_bundle.traceability import TraceabilityRow
 
 SUPPORTED_LANGS = frozenset({"en", "es"})
@@ -21,6 +26,10 @@ _LABELS: dict[str, dict[str, str]] = {
         "commit": "Commit SHA",
         "generated": "Generated (UTC)",
         "verdict": "Executive Verdict",
+        "frameworks": "Compliance Frameworks",
+        "frameworks_heading": "Multi-Framework Compliance Coverage",
+        "framework_col": "Framework",
+        "mapped_controls_col": "Mapped Controls",
         "inventory_heading": "Evidence Inventory",
         "metric": "Evidence Artifact",
         "summary": "Summary",
@@ -50,6 +59,10 @@ _LABELS: dict[str, dict[str, str]] = {
         "commit": "Commit SHA",
         "generated": "Generado (UTC)",
         "verdict": "Veredicto Ejecutivo",
+        "frameworks": "Marcos de Cumplimiento",
+        "frameworks_heading": "Cobertura Multi-Framework de Cumplimiento",
+        "framework_col": "Marco",
+        "mapped_controls_col": "Controles Mapeados",
         "inventory_heading": "Inventario de Evidencias",
         "metric": "Artefacto de Evidencia",
         "summary": "Resumen",
@@ -85,6 +98,7 @@ class ReportContext:
     verdict: str
     timestamp: str
     lang: str = "en"
+    frameworks: tuple[str, ...] = DEFAULT_FRAMEWORKS
 
 
 def _attestation_is_blocked(att: AttestationEvidence) -> bool:
@@ -263,23 +277,59 @@ def _format_traceability_lines(
     return lines
 
 
+def _collect_rule_ids_for_coverage(
+    evidence: CollectedEvidence, rows: tuple[TraceabilityRow, ...]
+) -> set[str]:
+    rule_ids = {item.rule_id for item in evidence.sarif.findings}
+    for row in rows:
+        rule_ids.update(row.linked_controls)
+    for ctrl in evidence.calm.controls:
+        rule_ids.add(ctrl.control_id)
+    return rule_ids
+
+
+def _format_frameworks_section(context: ReportContext, labels: dict[str, str]) -> list[str]:
+    if is_default_frameworks(context.frameworks):
+        return []
+    rule_ids = _collect_rule_ids_for_coverage(context.evidence, context.rows)
+    lines = [
+        f"## {labels['frameworks_heading']}",
+        "",
+        f"| {labels['framework_col']} | {labels['mapped_controls_col']} |",
+        "| :--- | :---: |",
+    ]
+    for fw in context.frameworks:
+        mapped = {
+            fw_id for rule_id in rule_ids for fw_id in lookup_control(rule_id).ids_for_framework(fw)
+        }
+        lines.append(f"| {FRAMEWORK_LABELS[fw]} (`{fw}`) | {len(mapped)} |")
+    lines.append("")
+    return lines
+
+
 def render_executive_report(context: ReportContext) -> str:
     """Render deterministic `EXECUTIVE_AUDIT_REPORT.md` in English or Spanish."""
     lang = context.lang if context.lang in SUPPORTED_LANGS else "en"
     labels = _LABELS[lang]
     ev = context.evidence
-    sections: list[str] = [
+    header_lines = [
         f"# {labels['title']}",
         "",
         f"- **{labels['repo']}:** `{ev.repo_name}`",
         f"- **{labels['commit']}:** `{ev.commit_sha}`",
         f"- **{labels['generated']}:** `{context.timestamp}`",
         f"- **{labels['verdict']}:** **`{context.verdict}`**",
+    ]
+    if not is_default_frameworks(context.frameworks):
+        header_lines.append(f"- **{labels['frameworks']}:** `{', '.join(context.frameworks)}`")
+    sections: list[str] = [
+        *header_lines,
         "",
         f"## {labels['inventory_heading']}",
         "",
         *_format_inventory_lines(ev, labels),
         "",
+        *_format_frameworks_section(context, labels),
         f"## {labels['findings_heading']}",
         "",
         *_format_findings_lines(ev, labels),

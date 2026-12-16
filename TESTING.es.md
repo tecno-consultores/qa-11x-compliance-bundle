@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores) -->
 
-# Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-compliance-bundle` (`v1.0.0`)
+# Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-compliance-bundle` (`v1.1.0`)
 
 - **Tier QA-11X:** `enterprise` (`tierConfirmedByUser: true` en `.qa-11x.json`)
 - **Stacks:** `python` (Python 3.15 stdlib puro, `dependencies = []`) + `bash-scripts`
-- **Especificación EARS Activa:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`REQ-001`..`REQ-008`)
+- **Especificaciones EARS Activas:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`REQ-001`..`REQ-008`) · [`docs/specs/features/v110-multi-framework-oscal.spec.md`](docs/specs/features/v110-multi-framework-oscal.spec.md) (`REQ-001`..`REQ-006`)
 - **Rule Zero:** El 100% de linters, verificadores de tipos, pruebas unitarias, BATS/kcov, laboratorio embebido, compuerta de mutación y smoke de empaquetado Debian se ejecuta dentro de contenedores Docker efímeros no-root, fijados por `@sha256:`, sin red (`network_mode: none`) y serializados de uno en uno (`QA_MAX_CONCURRENT_CONTAINERS=1`).
 
 > 🌐 **Idioma:** [🇬🇧 Read in English](TESTING.md) · **Español (Espejo 1:1)**
@@ -37,15 +37,15 @@
 
 ---
 
-## Tablero Verificado de Liberación (`v1.0.0`)
+## Tablero Verificado de Liberación (`v1.1.0`)
 
 | Suite | Objetivo | Cobertura / Métrica |
 | :--- | :---: | :--- |
 | Análisis Estático Python (`ruff`, `mypy --strict`, `radon CC/MI`, `bandit`) | **PASS** | `0` hallazgos, `CC <= 5`, Radon MI Grado `A` en cada módulo |
 | Análisis Estático Bash (`shellcheck -x`, `shfmt -i 2 -ci -d`, `QA-GIT-MODE-01`) | **PASS** | `0` advertencias, `scripts/compliance-bundle.sh` en modo `100755` |
-| Pruebas Unitarias Python (`pytest --cov-branch`) | **PASS** | `51/51` aprobadas (incl. `3` pruebas de esquemas JSON v1.0.0 y puente Hub), `98.22%` cobertura líneas y ramas (`>= 95.0%`) |
-| Pruebas Unitarias Bash (`BATS-core` + `kcov` rootless) | **PASS** | `6/6` aprobadas, `100.00%` cobertura de líneas (`157/157`, `readlink -f`, verify dir y `.tar.gz`) |
-| Laboratorio Embebido Offline (`make qa-lab`) | **PASS** | `0.08s` (`< 60s`), Zero-Footprint, determinismo bit a bit doble build, `0` fugas |
-| Compuerta de Mutación Offline (`make qa-mutation`) | **PASS** | `84.72%` MSI (`3,193` eliminados / `576` sobrevivientes, `>= 80.0%`, sin red `--network none`) |
-| Smoke de Paquete Debian Local (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_1.0.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` y smoke offline verificados |
-| Gobernanza, CALM y Seguridad | **PASS** | `tier: enterprise` (`0` bloqueos), FINOS CALM `1.2` (`1.0.0`, `5` nodos / `4` relaciones / `4` controles), `0` hallazgos STIG/OWASP |
+| Pruebas Unitarias Python (`pytest --cov-branch`) | **PASS** | `59/59` aprobadas (incl. `--frameworks` multi-framework y paridad bit a bit `v1.0.0`), `98.34%` cobertura líneas y ramas (`>= 95.0%`) |
+| Pruebas Unitarias Bash (`BATS-core` + `kcov` rootless) | **PASS** | `7/7` aprobadas, `100.00%` cobertura de líneas (`163/163`, `readlink -f`, `--frameworks`, verify dir y `.tar.gz`) |
+| Laboratorio Embebido Offline (`make qa-lab`) | **PASS** | `0.10s` (`< 60s`), Zero-Footprint, determinismo bit a bit doble build (`stig,asvs` y `all`), `0` fugas |
+| Compuerta de Mutación Offline (`make qa-mutation`) | **PASS** | `87.44%` MSI (`3,397` eliminados / `488` sobrevivientes, `>= 80.0%`, sin red `--network none`) |
+| Smoke de Paquete Debian Local (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_1.1.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` y smoke offline verificados |
+| Gobernanza, CALM y Seguridad | **PASS** | `tier: enterprise` (`0` bloqueos), FINOS CALM `1.2` (`1.1.0`, `5` nodos / `4` relaciones / `4` controles), `0` hallazgos STIG/OWASP |

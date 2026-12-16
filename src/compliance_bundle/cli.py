@@ -26,6 +26,11 @@ from compliance_bundle._security import (
 )
 from compliance_bundle.archive import create_deterministic_archive
 from compliance_bundle.collectors import ATTESTATION_KEY_ENV, collect_all_evidence
+from compliance_bundle.control_catalog import (
+    DEFAULT_FRAMEWORKS,
+    is_default_frameworks,
+    parse_frameworks,
+)
 from compliance_bundle.oscal_builder import build_oscal_assessment_results
 from compliance_bundle.provenance import (
     MANIFEST_FILENAME,
@@ -68,6 +73,7 @@ class BuildOptions:
     attestation_key: str | None = None
     signing_key: str | None = None
     repo_name: str | None = None
+    frameworks: tuple[str, ...] = DEFAULT_FRAMEWORKS
 
 
 def _write_artifact(bundle_dir: Path, name: str, content: str) -> BundleFileEntry:
@@ -90,8 +96,8 @@ def build_bundle(options: BuildOptions) -> dict[str, Any]:
     )
     verdict = compute_overall_verdict(evidence)
     rows = build_traceability_rows(evidence)
-    oscal_doc = build_oscal_assessment_results(evidence, timestamp)
-    trace_doc = build_traceability_json(evidence, rows)
+    oscal_doc = build_oscal_assessment_results(evidence, timestamp, options.frameworks)
+    trace_doc = build_traceability_json(evidence, rows, options.frameworks)
     report_md = render_executive_report(
         ReportContext(
             evidence=evidence,
@@ -99,13 +105,18 @@ def build_bundle(options: BuildOptions) -> dict[str, Any]:
             verdict=verdict,
             timestamp=timestamp,
             lang=options.lang,
+            frameworks=options.frameworks,
         )
     )
     options.output.mkdir(parents=True, exist_ok=True)
     subjects = (
         _write_artifact(options.output, OSCAL_FILENAME, format_json_deterministic(oscal_doc)),
         _write_artifact(options.output, TRACE_JSON_FILENAME, format_json_deterministic(trace_doc)),
-        _write_artifact(options.output, TRACE_CSV_FILENAME, render_traceability_csv(rows)),
+        _write_artifact(
+            options.output,
+            TRACE_CSV_FILENAME,
+            render_traceability_csv(rows, options.frameworks),
+        ),
         _write_artifact(options.output, REPORT_FILENAME, report_md),
     )
     statement = build_in_toto_statement(evidence, subjects, timestamp, options.lang)
@@ -133,7 +144,7 @@ def _finalize_build_summary(
     archive_sha: str | None = None
     if options.archive_path is not None:
         archive_sha = create_deterministic_archive(options.output, options.archive_path)
-    return {
+    summary: dict[str, Any] = {
         "status": "OK",
         "bundle_dir": str(options.output),
         "repository": manifest["repository"],
@@ -147,6 +158,9 @@ def _finalize_build_summary(
         "archive_path": str(options.archive_path) if options.archive_path is not None else None,
         "archive_sha256": archive_sha,
     }
+    if not is_default_frameworks(options.frameworks):
+        summary["frameworks"] = list(options.frameworks)
+    return summary
 
 
 def _load_bundle_dict(bundle_dir: Path, filename: str) -> dict[str, Any]:
@@ -232,6 +246,7 @@ def _handle_build(args: argparse.Namespace) -> int:
         attestation_key=os.environ.get(ATTESTATION_KEY_ENV) or None,
         signing_key=os.environ.get(SIGNING_KEY_ENV) or None,
         repo_name=args.repo_name,
+        frameworks=parse_frameworks(args.frameworks),
     )
     summary = build_bundle(options)
     _emit_output(summary, bool(args.json))
@@ -271,6 +286,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--output", required=True, help="Destination bundle directory")
     p_build.add_argument("--lang", choices=("en", "es"), default="en", help="Report language")
     p_build.add_argument("--timestamp", default=None, help="Fixed ISO-8601 UTC timestamp")
+    p_build.add_argument(
+        "--frameworks",
+        default=None,
+        help=(
+            "Comma-separated compliance frameworks "
+            "(default: stig,asvs; supports iso27001,soc2,eu-cra,dora,all)"
+        ),
+    )
     p_build.add_argument(
         "--archive", nargs="?", const="", default=None, help="Emit deterministic .tar.gz archive"
     )

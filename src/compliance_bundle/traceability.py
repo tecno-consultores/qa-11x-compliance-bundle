@@ -12,6 +12,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from compliance_bundle.collectors import CalmControl, CollectedEvidence, EarsRequirement
+from compliance_bundle.control_catalog import (
+    DEFAULT_FRAMEWORKS,
+    is_default_frameworks,
+    lookup_control,
+)
 
 CSV_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
 BLOCKING_SEVERITIES = frozenset({"CRITICAL", "HIGH"})
@@ -131,33 +136,80 @@ def build_traceability_rows(evidence: CollectedEvidence) -> tuple[TraceabilityRo
     )
 
 
+def _row_framework_controls(
+    row: TraceabilityRow, frameworks: tuple[str, ...]
+) -> dict[str, list[str]]:
+    mapped: dict[str, list[str]] = {}
+    for fw in frameworks:
+        ids = sorted(
+            {
+                fw_id
+                for ctrl_id in row.linked_controls
+                for fw_id in lookup_control(ctrl_id).ids_for_framework(fw)
+            }
+        )
+        mapped[fw] = ids
+    return mapped
+
+
+def _serialize_row(row: TraceabilityRow, frameworks: tuple[str, ...]) -> dict[str, Any]:
+    data = row.to_dict()
+    if not is_default_frameworks(frameworks):
+        data["framework_controls"] = _row_framework_controls(row, frameworks)
+    return data
+
+
 def build_traceability_json(
-    evidence: CollectedEvidence, rows: tuple[TraceabilityRow, ...]
+    evidence: CollectedEvidence,
+    rows: tuple[TraceabilityRow, ...],
+    frameworks: tuple[str, ...] = DEFAULT_FRAMEWORKS,
 ) -> dict[str, Any]:
     """Build JSON structure for `traceability-matrix.json`."""
-    return {
+    payload: dict[str, Any] = {
         "schema_version": 1,
         "repository": evidence.repo_name,
         "commit_sha": evidence.commit_sha,
         "total_requirements": len(rows),
-        "rows": [row.to_dict() for row in rows],
+        "rows": [_serialize_row(row, frameworks) for row in rows],
     }
+    if not is_default_frameworks(frameworks):
+        payload["frameworks"] = list(frameworks)
+    return payload
 
 
-def render_traceability_csv(rows: tuple[TraceabilityRow, ...]) -> str:
+def _csv_headers_for(frameworks: tuple[str, ...]) -> tuple[str, ...]:
+    if is_default_frameworks(frameworks):
+        return CSV_HEADERS
+    extra = tuple(f"{fw.replace('-', '_')}_controls" for fw in frameworks)
+    return (*CSV_HEADERS, *extra)
+
+
+def _csv_cells_for(row: TraceabilityRow, frameworks: tuple[str, ...]) -> tuple[str, ...]:
+    base = (
+        row.req_id,
+        row.spec_file,
+        row.status,
+        ";".join(row.linked_controls),
+        str(row.sarif_blockers),
+        row.commit_sha,
+        row.verdict,
+    )
+    if is_default_frameworks(frameworks):
+        return base
+    fw_map = _row_framework_controls(row, frameworks)
+    extra = tuple(";".join(fw_map[fw]) for fw in frameworks)
+    return (*base, *extra)
+
+
+def render_traceability_csv(
+    rows: tuple[TraceabilityRow, ...],
+    frameworks: tuple[str, ...] = DEFAULT_FRAMEWORKS,
+) -> str:
     """Render `traceability-matrix.csv` with anti-CSV-injection neutralization."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(CSV_HEADERS)
+    writer.writerow(_csv_headers_for(frameworks))
     for row in rows:
-        raw_cells = (
-            row.req_id,
-            row.spec_file,
-            row.status,
-            ";".join(row.linked_controls),
-            str(row.sarif_blockers),
-            row.commit_sha,
-            row.verdict,
-        )
+        raw_cells = _csv_cells_for(row, frameworks)
         writer.writerow([sanitize_csv_cell(cell) for cell in raw_cells])
     return buffer.getvalue()

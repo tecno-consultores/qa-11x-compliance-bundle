@@ -44,6 +44,7 @@ from compliance_bundle.collectors import (  # noqa: E402
     collect_ci_gate,
     collect_sarif,
 )
+from compliance_bundle.control_catalog import parse_frameworks  # noqa: E402
 from compliance_bundle.provenance import (  # noqa: E402
     MANIFEST_FILENAME,
     PROVENANCE_FILENAME,
@@ -190,6 +191,44 @@ def _verify_nominal_r1_r5_r6(work_root: Path) -> Path:
         "Nominal .tar.gz verify failed",
     )
     _assert_zero_leaks(out_a)
+
+    # REQ-004 REQ-005 REQ-006: --frameworks all double-build determinism + VEX linkage
+    fw_a = work_root / "nom-fw-a"
+    fw_b = work_root / "nom-fw-b"
+    fw_arc_a = work_root / "nom-fw-a.tar.gz"
+    fw_arc_b = work_root / "nom-fw-b.tar.gz"
+    all_fws = parse_frameworks("all")
+    build_bundle(
+        BuildOptions(
+            repo=nom_repo,
+            output=fw_a,
+            timestamp=FIXED_TS,
+            archive_path=fw_arc_a,
+            attestation_key=LAB_ATT_KEY,
+            signing_key=LAB_SIGN_KEY,
+            frameworks=all_fws,
+        )
+    )
+    build_bundle(
+        BuildOptions(
+            repo=nom_repo,
+            output=fw_b,
+            timestamp=FIXED_TS,
+            archive_path=fw_arc_b,
+            attestation_key=LAB_ATT_KEY,
+            signing_key=LAB_SIGN_KEY,
+            frameworks=all_fws,
+        )
+    )
+    _assert_nominal_artifacts(fw_a, fw_b, fw_arc_a, fw_arc_b)
+    fw_oscal = json.loads((fw_a / "oscal-assessment-results.json").read_text(encoding="utf-8"))
+    fw_risks = fw_oscal["assessment-results"]["results"][0]["risks"]
+    eu_prop = {"name": "eu-cra-control", "value": "EU-CRA:Annex-I.2"}
+    _require(
+        all(eu_prop in risk["props"] for risk in fw_risks),
+        "Multi-framework VEX EU-CRA linkage missing",
+    )
+    _assert_zero_leaks(fw_a)
     return out_a
 
 

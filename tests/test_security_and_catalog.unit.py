@@ -192,6 +192,5 @@ def test_req_006_and_req_008_enterprise_governance_and_calm() -> None:
     for doc_name in ("README.md", "README.es.md"):
         doc_text = (REPO_ROOT / doc_name).read_text(encoding="utf-8")
         assert "github.com/sinfallas/qa-11x-" not in doc_text
-        assert "ISO 27001" not in doc_text
-        assert "SOC 2" not in doc_text
+        assert "--frameworks" in doc_text
         assert "tecno-consultores/qa-11x-ecosystem" in doc_text

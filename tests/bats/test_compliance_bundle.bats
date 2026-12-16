@@ -112,7 +112,7 @@ EOF
 
   run "${sym_dir}/qa-11x-compliance-bundle" --version
   assert_success
-  assert_output --partial "qa-11x-compliance-bundle 1.0.0"
+  assert_output --partial "qa-11x-compliance-bundle 1.1.0"
 }
 
 @test "help and bare invocation exit 0 with usage" {
@@ -192,7 +192,7 @@ EOF
 
   run bash "${SCRIPT}" --version
   assert_success
-  assert_output --partial "qa-11x-compliance-bundle 1.0.0"
+  assert_output --partial "qa-11x-compliance-bundle 1.1.0"
 
   local sample_repo="${BATS_TEST_TMPDIR}/sample-repo"
   local out_dir="${BATS_TEST_TMPDIR}/bundle-out"
@@ -263,4 +263,28 @@ EOF
     run bash "${SCRIPT}" verify --bundle "${out_dir}" --require-signature --json
   assert_failure
   assert_output --partial '"valid": false'
+}
+
+@test "REQ-002 REQ-006 forwards --frameworks and rejects missing/unknown framework values" {
+  create_docker_shim
+  export PATH="${MOCK_BIN}:${PATH}"
+
+  local sample_repo="${BATS_TEST_TMPDIR}/fw-repo"
+  local out_fw="${BATS_TEST_TMPDIR}/fw-out"
+  mkdir -p "${sample_repo}/architecture"
+  printf '{"nodes":[],"relationships":[],"controls":{}}\n' >"${sample_repo}/architecture/app.calm.json"
+
+  run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${out_fw}" --frameworks all --json
+  assert_success
+  assert_output --partial '"frameworks"'
+  run grep -F '"compliance-frameworks"' "${out_fw}/oscal-assessment-results.json"
+  assert_success
+
+  run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${BATS_TEST_TMPDIR}/bad-fw" --frameworks
+  assert_failure
+  assert_output --partial "--frameworks requires"
+
+  run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${BATS_TEST_TMPDIR}/bad-fw2" --frameworks bogus
+  assert_failure
+  assert_output --partial "Unsupported compliance framework"
 }

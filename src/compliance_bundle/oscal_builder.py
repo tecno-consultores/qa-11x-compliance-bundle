@@ -20,7 +20,13 @@ from compliance_bundle.collectors import (
     CollectedEvidence,
     SarifFinding,
 )
-from compliance_bundle.control_catalog import ControlMapping, lookup_control
+from compliance_bundle.control_catalog import (
+    DEFAULT_FRAMEWORKS,
+    FRAMEWORK_PROP_NAMES,
+    ControlMapping,
+    is_default_frameworks,
+    lookup_control,
+)
 
 OSCAL_VERSION = "1.1.3"
 BASELINE_CONTROLS: tuple[str, ...] = ("QA-RULE-ZERO", "QA-GIT-GATE-01")
@@ -259,14 +265,88 @@ def _collect_reviewed_control_ids(
     return sorted(control_ids)
 
 
-def build_oscal_assessment_results(evidence: CollectedEvidence, timestamp: str) -> dict[str, Any]:
+def _framework_prop_entries(
+    mapping: ControlMapping, frameworks: tuple[str, ...]
+) -> list[dict[str, str]]:
+    return [
+        {"name": FRAMEWORK_PROP_NAMES[fw], "value": ",".join(mapping.ids_for_framework(fw))}
+        for fw in frameworks
+    ]
+
+
+def _extract_prop_pair(item: Any) -> tuple[str, str] | None:
+    if not isinstance(item, dict):
+        return None
+    name = item.get("name")
+    value = item.get("value")
+    if name is None or value is None:
+        return None
+    return (str(name), str(value))
+
+
+def _props_to_dict(raw_props: Any) -> dict[str, str]:
+    if not isinstance(raw_props, list):
+        return {}
+    result: dict[str, str] = {}
+    for item in raw_props:
+        pair = _extract_prop_pair(item)
+        if pair is not None:
+            result[pair[0]] = pair[1]
+    return result
+
+
+def _finding_rule_id(finding: dict[str, Any]) -> str:
+    target = finding.get("target")
+    if isinstance(target, dict):
+        target_id = target.get("target-id")
+        if isinstance(target_id, str):
+            return target_id
+    return "UNKNOWN"
+
+
+def _rewrite_finding_props(finding: dict[str, Any], frameworks: tuple[str, ...]) -> None:
+    mapping = lookup_control(_finding_rule_id(finding))
+    by_name = _props_to_dict(finding.get("props"))
+    props: list[dict[str, str]] = [
+        {"name": "qa-11x-rule-id", "value": mapping.rule_id},
+        {"name": "severity", "value": by_name.get("severity", mapping.default_severity)},
+        *_framework_prop_entries(mapping, frameworks),
+        {"name": "evidence-source", "value": by_name.get("evidence-source", "qa-11x")},
+    ]
+    if "suppressed" in by_name:
+        props.append({"name": "suppressed", "value": by_name["suppressed"]})
+    finding["props"] = props
+
+
+def _apply_extended_framework_props(
+    result_entry: dict[str, Any],
+    observations: list[dict[str, Any]],
+    findings: list[dict[str, Any]],
+    frameworks: tuple[str, ...],
+) -> None:
+    if is_default_frameworks(frameworks):
+        return
+    fw_prop = {"name": "compliance-frameworks", "value": ",".join(frameworks)}
+    result_entry["props"] = [dict(fw_prop)]
+    for obs in observations:
+        obs_props = obs.setdefault("props", [])
+        obs_props.append(dict(fw_prop))
+    for finding in findings:
+        _rewrite_finding_props(finding, frameworks)
+
+
+def build_oscal_assessment_results(
+    evidence: CollectedEvidence,
+    timestamp: str,
+    frameworks: tuple[str, ...] = DEFAULT_FRAMEWORKS,
+) -> dict[str, Any]:
     """Build a deterministic NIST OSCAL v1.1.3 `assessment-results` document."""
     root_seed = f"oscal:{evidence.repo_name}:{evidence.commit_sha}:{timestamp}"
     prefix = f"{evidence.repo_name}:{evidence.commit_sha}:{timestamp}"
     ap_href, resource_map, back_matter = build_back_matter(evidence, root_seed)
     observations = _build_observations(evidence, timestamp, resource_map)
     findings = _build_findings(evidence, observations, timestamp)
-    risks = build_vex_risks(prefix, evidence, str(observations[3]["uuid"]))
+    risks = build_vex_risks(prefix, evidence, str(observations[3]["uuid"]), frameworks)
     reviewed_ids = _collect_reviewed_control_ids(evidence, findings)
 
     result_entry: dict[str, Any] = {
@@ -289,6 +369,7 @@ def build_oscal_assessment_results(evidence: CollectedEvidence, timestamp: str) 
         result_entry["findings"] = findings
     if risks:
         result_entry["risks"] = risks
+    _apply_extended_framework_props(result_entry, observations, findings, frameworks)
 
     return {
         "assessment-results": {

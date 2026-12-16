@@ -12,7 +12,7 @@
 > **LIVING ROADMAP POLICY (Pattern A — Standard QA-11X):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so maintainers and AI agents see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize deliverables under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) (and mirror in `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}`.
-> 3. **Delivered History (`v0.1.0–v1.0.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
+> 3. **Delivered History (`v0.1.0–v1.1.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
 
 ---
 
@@ -20,14 +20,14 @@
 
 | Milestone | Scope, Target Release, Wave & Dependencies | Priority & Verifiable Exit Criteria | Status | Progress |
 | :--- | :--- | :--- | :---: | :---: |
-| **Post-`v1.0.0` Backlog** | `v1.1.0+` (Optional / Deferred) — Additive Evidence Collectors & Maintenance | **Low** · Strictly additive within frozen `v1` schemas (`schemas/*.schema.json`), `0` source code | ⏳ Pending | `0%` |
+| **Wave 5 (`v1.2.0`)** | Offline Asymmetric `Cosign` Signing (`Step 19 / 5.3`, additive alongside HMAC-SHA256 `v1`) | **P1** · `--key` local + `--tlog-upload=false --offline=true`, `0` SaaS/Rekor, `0` source code | ⏳ Pending | `0%` |
 
 ---
 
-## ⏳ Post-`v1.0.0` Backlog (Optional / Deferred)
+## ⏳ Wave 5 (`v1.2.0`) — Offline Asymmetric `Cosign` Signing
 
+- [ ] Add opt-in offline asymmetric `Cosign` signing and verification (`--key` local, `--tlog-upload=false --offline=true`) for `provenance.intoto.jsonl` and `bundle-manifest.json` alongside backward-compatible HMAC-SHA256 `v1` (Wave 5 Step 19).
 - [ ] Track future NIST OSCAL `1.x` minor releases and CycloneDX `1.7+` additive fields without breaking `bundle-manifest.json` (`schema_version: 1`) or `traceability-matrix.json` (`schema_version: 1`).
-- [ ] Evaluate optional post-`v1.0.0` control crosswalks only if requested while maintaining pure Python 3.15 stdlib (`dependencies = []`) and `0` source code packaging.
 
 ---
 
@@ -64,8 +64,8 @@
 
 ## 🚫 Out of Scope / Non-Goals
 
-- **`compliance-trestle` SDK, external PKI/Ed25519/Sigstore online signing & OSCAL POA&M generation:** Rejected to preserve pure Python 3.15 stdlib (`dependencies = []`), `100%` offline execution (`--network none`), and zero external PKI/transparency-log operational bloat.
-- **Full ISO 27001:2022, SOC 2 TSC & NIST SP 800-53 crosswalk catalogs:** Rejected as enterprise scope creep in `v0.2.0–v1.0.0`; `control_catalog.py` focuses exclusively on verified DISA ASD STIG V6R5 and OWASP ASVS 5.0 mappings.
+- **`compliance-trestle` SDK, online Sigstore/Rekor transparency logs & OSCAL POA&M generation:** Rejected to preserve pure Python 3.15 stdlib (`dependencies = []`), `100%` offline execution (`--network none`), and zero external SaaS/transparency-log operational bloat.
+- **Unmapped third-party GRC vendor formats:** Rejected; `control_catalog.py` emits deterministic pure-stdlib mappings strictly for verified DISA ASD STIG V6R5, OWASP ASVS 5.0, ISO/IEC 27001:2022, AICPA SOC 2 TSC, EU CRA, and EU DORA controls.
 - **Bundling, uploading, or embedding source code or raw code snippets:** Permanently vetoed by QA-11X privacy invariants (`SEC-06`) and verified by adversarial mutants in `tests/lab/`.
 - **Cloud GRC uploads, PyPI packaging, remote CI publishing, or auto-`git push`:** Permanently vetoed by `QA-GIT-GATE-01`; all bundles and optional `Architecture: all` `.deb` packages remain locally built artifacts under operator control.
 - **Separate `qa-11x-compliance-bundle-lab` repository:** Permanently rejected; all domain fixtures and negative mutants live inside `tests/lab/`.

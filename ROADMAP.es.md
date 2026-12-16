@@ -12,7 +12,7 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A — Standard QA-11X):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que mantenedores y agentes IA vean prioridades vigentes sin ruido histórico.
 > 2. Cuando un hito alcanza `100%`, sus entregables se resumen bajo `## [Unreleased]` en [`CHANGELOG.es.md`](CHANGELOG.es.md) (con espejo en `CHANGELOG.md`) y se gradúa fuera de `ROADMAP.{md,es.md}`.
-> 3. **Historial Entregado (`v0.1.0–v1.0.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
+> 3. **Historial Entregado (`v0.1.0–v1.1.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
 
 ---
 
@@ -20,14 +20,14 @@
 
 | Hito | Alcance, Versión Objetivo, Ola y Dependencias | Prioridad y Criterios de Salida Verificables | Estado | Progreso |
 | :--- | :--- | :--- | :---: | :---: |
-| **Backlog Post-`v1.0.0`** | `v1.1.0+` (Opcional / Pospuesto) — Recolectores Aditivos de Evidencia y Mantenimiento | **Baja** · Estrictamente aditivo sobre los esquemas `v1` congelados (`schemas/*.schema.json`), `0` código fuente | ⏳ Pendiente | `0%` |
+| **Ola 5 (`v1.2.0`)** | Firma Asimétrica Offline `Cosign` (`Paso 19 / 5.3`, aditiva junto a HMAC-SHA256 `v1`) | **P1** · `--key` local + `--tlog-upload=false --offline=true`, `0` SaaS/Rekor, `0` código fuente | ⏳ Pendiente | `0%` |
 
 ---
 
-## ⏳ Backlog Post-`v1.0.0` (Opcional / Pospuesto)
+## ⏳ Ola 5 (`v1.2.0`) — Firma Asimétrica Offline `Cosign`
 
+- [ ] Añadir firma y verificación asimétrica offline opt-in con `Cosign` (`--key` local, `--tlog-upload=false --offline=true`) para `provenance.intoto.jsonl` y `bundle-manifest.json` junto a HMAC-SHA256 `v1` retrocompatible (Ola 5 Paso 19).
 - [ ] Seguir futuras versiones menores de NIST OSCAL `1.x` y CycloneDX `1.7+` de forma aditiva sin romper `bundle-manifest.json` (`schema_version: 1`) ni `traceability-matrix.json` (`schema_version: 1`).
-- [ ] Evaluar mapeos cruzados opcionales post-`v1.0.0` solo bajo solicitud explícita preservando stdlib puro Python 3.15 (`dependencies = []`) y `0` empaquetado de código fuente.
 
 ---
 
@@ -64,8 +64,8 @@
 
 ## 🚫 Fuera de Alcance / Decisiones de No-Hacer
 
-- **SDK `compliance-trestle`, firma PKI/Ed25519/Sigstore online y generación de POA&M OSCAL:** Descartado para preservar stdlib puro Python 3.15 (`dependencies = []`), ejecución `100%` offline (`--network none`) y cero sobrecarga operativa de PKI o logs públicos.
-- **Catálogos completos de mapeo cruzado ISO 27001:2022, SOC 2 TSC y NIST SP 800-53:** Descartado por sobrecarga de alcance enterprise en `v0.2.0–v1.0.0`; `control_catalog.py` se enfoca exclusivamente en mapeos verificados DISA ASD STIG V6R5 y OWASP ASVS 5.0.
+- **SDK `compliance-trestle`, logs públicos online Sigstore/Rekor y generación de POA&M OSCAL:** Descartado para preservar stdlib puro Python 3.15 (`dependencies = []`), ejecución `100%` offline (`--network none`) y cero sobrecarga operativa de SaaS o logs públicos.
+- **Formatos propietarios GRC no estandarizados:** Descartado; `control_catalog.py` emite mapeos deterministas en stdlib puro estrictamente para controles verificados DISA ASD STIG V6R5, OWASP ASVS 5.0, ISO/IEC 27001:2022, AICPA SOC 2 TSC, EU CRA y EU DORA.
 - **Empaquetar, subir o incrustar código fuente o fragmentos crudos de código:** Vetado permanentemente por los invariantes de privacidad QA-11X (`SEC-06`) y verificado por mutantes adversarios en `tests/lab/`.
 - **Subidas a plataformas GRC en la nube, empaquetado PyPI, publicación remota en CI o `git push` automático:** Vetado permanentemente por `QA-GIT-GATE-01`; todos los paquetes de evidencia y `.deb` opcionales `Architecture: all` permanecen como artefactos construidos localmente bajo control del operador.
 - **Repositorio separado `qa-11x-compliance-bundle-lab`:** Descartado permanentemente; todos los fixtures de dominio y mutantes negativos viven en `tests/lab/`.

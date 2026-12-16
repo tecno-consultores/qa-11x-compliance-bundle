@@ -10,6 +10,7 @@ from typing import Any
 
 from compliance_bundle._models import CiGateEvidence, CollectedEvidence, SarifFinding, VexStatement
 from compliance_bundle._security import deterministic_uuid, sha256_bytes
+from compliance_bundle.control_catalog import DEFAULT_FRAMEWORKS, is_default_frameworks
 
 ASSESSMENT_PLAN_HREF = "https://qa-11x.tecnoconsultores.net/assessment-plan/standard-11x/v1"
 
@@ -172,15 +173,32 @@ def _format_vex_risk_entry(
     }
 
 
+def _vex_framework_props(frameworks: tuple[str, ...]) -> list[dict[str, str]]:
+    if is_default_frameworks(frameworks):
+        return []
+    props: list[dict[str, str]] = []
+    if "iso27001" in frameworks:
+        props.append({"name": "iso27001-control", "value": "ISO27001:A.8.8"})
+    if "eu-cra" in frameworks:
+        props.append({"name": "eu-cra-control", "value": "EU-CRA:Annex-I.2"})
+        props.append({"name": "eu-cra-control", "value": "EU-CRA:Art.14"})
+    return props
+
+
 def build_vex_risks(
     prefix: str,
     evidence: CollectedEvidence,
     obs_uuid: str,
+    frameworks: tuple[str, ...] = DEFAULT_FRAMEWORKS,
 ) -> list[dict[str, Any]]:
     """Build deterministic OSCAL 1.1.3 `risks[]` cross-correlating VEX statements and SARIF."""
+    extra_props = _vex_framework_props(frameworks)
     risks: list[dict[str, Any]] = []
     for idx, stmt in enumerate(evidence.supply_chain.vex_statements):
         correlated = _is_sarif_correlated(stmt, evidence.sarif.findings)
         seed = f"{prefix}:risk:{idx}:{stmt.vulnerability_id}:{stmt.source_file}:{stmt.status}"
-        risks.append(_format_vex_risk_entry(seed, stmt, correlated, obs_uuid))
+        entry = _format_vex_risk_entry(seed, stmt, correlated, obs_uuid)
+        if extra_props:
+            entry["props"].extend(dict(prop) for prop in extra_props)
+        risks.append(entry)
     return risks

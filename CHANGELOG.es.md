@@ -9,6 +9,15 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
+### Añadido
+- **Ola 4 Paso 16 (`4.4`) — Mapeos OSCAL Multi-Framework Aditivos (`--frameworks`, `docs/specs/features/v110-multi-framework-oscal.spec.md`):**
+  - Extendido `src/compliance_bundle/control_catalog.py` (stdlib puro Python 3.15, `dependencies = []`, `CC <= 5`, Radon Grado A, `mypy --strict`) con mapeos deterministas para `iso27001` (ISO/IEC 27001:2022 Anexo A), `soc2` (AICPA SOC 2 TSC), `eu-cra` (EU Cyber Resilience Act) y `dora` (Reglamento UE DORA 2022/2554) junto a `stig` y `asvs`.
+  - Añadido flag opt-in `--frameworks <csv>` en `compliance-bundle build` (`src/compliance_bundle/cli.py` y `scripts/compliance-bundle.sh`, `100755`) con valor por defecto `stig,asvs` (preservando determinismo `100%` bit a bit `v1.0.0` sin claves ni columnas CSV nuevas) y soporte para `iso27001`, `soc2`, `eu-cra`, `dora` o `all` con rechazo fail-closed ante tokens desconocidos.
+  - Proyectadas propiedades `props[]` multi-framework en NIST OSCAL `1.1.3` (`oscal_builder.py`), enlazados los riesgos OpenVEX `v0.2.0` / CycloneDX VEX existentes (`_oscal_vex.py`) con `EU-CRA:Annex-I.2`, `EU-CRA:Art.14` e `ISO27001:A.8.8` al habilitar dichos marcos, extendido `schemas/traceability-matrix.v1.schema.json` con `frameworks`/`framework_controls` opcionales, añadidas columnas CSV sanitizadas (`traceability.py`) y tabla de cobertura EN/ES (`report.py`).
+  - Co-evolucionadas `tests/test_multi_framework_oscal.unit.py`, `tests/schema_validator.py`, `tests/bats/test_compliance_bundle.bats` y `tests/lab/verify_lab.py` (`59/59` Pytest `98.34%` cob., `7/7` BATS `100.00%` `kcov`, `make qa-lab` `0.10s`, `make qa-mutation` `87.44%` MSI, `qa-11x-compliance-bundle_1.1.0_all.deb` verificado offline).
+
 ## [1.0.0] - 2026-12-15
 
 ### Añadido

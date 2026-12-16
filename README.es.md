@@ -19,7 +19,7 @@
 > - **Ejecución Solo-Lectura sobre Objetivos:** Invoca desde tu copia independiente (o `/usr/bin/qa-11x-compliance-bundle` resuelto vía `readlink -f`) montando cualquier repositorio QA-11X en modo estrictamente solo-lectura (`--repo :ro`):
 >   `./scripts/compliance-bundle.sh build --repo ../mi-servicio --output ./out/release --archive`
 
-`qa-11x-compliance-bundle` consume los artefactos estructurados de seguridad, arquitectura y verificación ya generados por QA-11X — con estrictamente cero empaquetado de código fuente (`SEC-06`) — y ensambla un **Paquete de Evidencia de Liberación (Release Evidence Bundle)** determinista bit a bit y a prueba de manipulación, mapeado exclusivamente a controles **DISA ASD STIG V6R5** y **OWASP ASVS 5.0**.
+`qa-11x-compliance-bundle` consume los artefactos estructurados de seguridad, arquitectura y verificación ya generados por QA-11X — con estrictamente cero empaquetado de código fuente (`SEC-06`) — y ensambla un **Paquete de Evidencia de Liberación (Release Evidence Bundle)** determinista bit a bit y a prueba de manipulación, mapeado por defecto a controles **DISA ASD STIG V6R5** y **OWASP ASVS 5.0**, con mapeos multi-framework opt-in mediante `--frameworks` (`iso27001`, `soc2`, `eu-cra`, `dora` o `all`).
 
 ---
 
@@ -42,8 +42,8 @@
 
 Ejecutar `./scripts/compliance-bundle.sh build` genera un directorio determinista (y `.tar.gz` opcional con `mtime=0`) con `0` líneas de código fuente:
 
-1. **`oscal-assessment-results.json`** — **NIST OSCAL v1.1.3 `assessment-results`** con `back-matter.resources[]` UUIDv5 deterministas (hashes SHA-256 resolviendo `import-ap.href` y los artefactos de evidencia), `reviewed-controls`, `observations[]` (incluyendo `ci_gate_result.json`), `findings[]` (STIG V6R5 / ASVS 5.0) y `risks[]` correlacionados de CycloneDX/OpenVEX.
-2. **`traceability-matrix.json` y `traceability-matrix.csv`** — Matriz acotada `REQ-NNN ↔ Control ↔ Evidencia ↔ Commit SHA` (`schema_version: 1`, neutralizada contra inyección de fórmulas `=`, `+`, `-`, `@`, `\t`, `\r`).
+1. **`oscal-assessment-results.json`** — **NIST OSCAL v1.1.3 `assessment-results`** con `back-matter.resources[]` UUIDv5 deterministas (hashes SHA-256 resolviendo `import-ap.href` y los artefactos de evidencia), `reviewed-controls`, `observations[]` (incluyendo `ci_gate_result.json`), `findings[]` (`stig,asvs` por defecto o `--frameworks iso27001,soc2,eu-cra,dora|all` opt-in) y `risks[]` correlacionados de CycloneDX/OpenVEX (enlazados a `EU-CRA` / `ISO27001:A.8.8` cuando se habilitan).
+2. **`traceability-matrix.json` y `traceability-matrix.csv`** — Matriz acotada `REQ-NNN ↔ Control ↔ Evidencia ↔ Commit SHA` (`schema_version: 1`, determinista bit a bit `v1.0.0` bajo `stig,asvs`, con `frameworks`/`framework_controls` opcionales al activar marcos adicionales, neutralizada contra inyección de fórmulas `=`, `+`, `-`, `@`, `\t`, `\r`).
 3. **`provenance.intoto.jsonl`** — JSONL determinista de 2 líneas in-toto Statement v1: (1) **SLSA Provenance v1** (`https://slsa.dev/provenance/v1`) con `resolvedDependencies` cubriendo todas las entradas incluido `ci_gate_result.json`, y (2) **SLSA v1.1 Verification Summary Attestation** (`https://slsa.dev/verification_summary/v1`).
 4. **`EXECUTIVE_AUDIT_REPORT.md`** — Resumen ejecutivo listo para auditoría (`PASS` / `CONDITIONAL` / `BLOCKED`) en inglés o español (`--lang en|es`).
 5. **`bundle-manifest.json`** — Manifiesto determinista `schema_version: 1` SHA-256 + sello HMAC-SHA256 opcional (`COMPLIANCE_SIGNING_KEY` vía env), verificable offline directamente sobre directorios o archivos `.tar.gz` con `./scripts/compliance-bundle.sh verify`.
@@ -64,8 +64,9 @@ Ejecutar `./scripts/compliance-bundle.sh build` genera un directorio determinist
 # 1. Construir un Paquete de Evidencia firmado + .tar.gz reproducible desde cualquier repo QA-11X
 ./scripts/compliance-bundle.sh build \
   --repo ../mi-servicio \
-  --output ./out/release-v1.0.0 \
-  --timestamp 2026-12-14T12:00:00Z \
+  --output ./out/release-v1.1.0 \
+  --timestamp 2026-12-16T12:00:00Z \
+  --frameworks all \
   --archive \
   --lang es
 
@@ -87,7 +88,7 @@ make build-deb    # paquete local Architecture: all .deb + dist/SHA256SUMS + smo
 ## Arquitectura y Compuerta de Calidad (Standard QA-11X Enterprise)
 
 - **Modelo de Arquitectura FINOS CALM:** [`architecture/qa-11x-compliance-bundle.calm.json`](architecture/qa-11x-compliance-bundle.calm.json)
-- **Especificación EARS Activa:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md)
+- **Especificaciones EARS Activas:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) · [`docs/specs/features/v110-multi-framework-oscal.spec.md`](docs/specs/features/v110-multi-framework-oscal.spec.md)
 
 ---
 

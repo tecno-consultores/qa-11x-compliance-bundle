@@ -1,11 +1,158 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-"""Deterministic mapping of QA-11X rules to DISA ASD STIG V6R5 and OWASP ASVS 5.0."""
+"""Deterministic QA-11X mappings for STIG, ASVS, ISO 27001, SOC 2, EU CRA, and DORA."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from compliance_bundle._security import ComplianceBundleError
+
+DEFAULT_FRAMEWORKS: tuple[str, ...] = ("stig", "asvs")
+EXTENDED_FRAMEWORKS: tuple[str, ...] = ("iso27001", "soc2", "eu-cra", "dora")
+ALL_FRAMEWORKS: tuple[str, ...] = ("stig", "asvs", "iso27001", "soc2", "eu-cra", "dora")
+VALID_FRAMEWORKS: frozenset[str] = frozenset(ALL_FRAMEWORKS)
+
+FRAMEWORK_PROP_NAMES: dict[str, str] = {
+    "stig": "stig-v6r5",
+    "asvs": "owasp-asvs-5.0",
+    "iso27001": "iso27001-control",
+    "soc2": "soc2-control",
+    "eu-cra": "eu-cra-control",
+    "dora": "dora-control",
+}
+
+FRAMEWORK_LABELS: dict[str, str] = {
+    "stig": "DISA STIG V6R5",
+    "asvs": "OWASP ASVS 5.0",
+    "iso27001": "ISO/IEC 27001:2022",
+    "soc2": "AICPA SOC 2 TSC",
+    "eu-cra": "EU CRA",
+    "dora": "EU DORA",
+}
+
+_CrosswalkTuple = tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]
+
+_PROFILE_ACCESS: _CrosswalkTuple = (
+    ("ISO27001:A.8.3", "ISO27001:A.8.5"),
+    ("SOC2:CC6.1", "SOC2:CC6.3"),
+    ("EU-CRA:Annex-I.1",),
+    ("DORA:Art.9",),
+)
+_PROFILE_APPSEC: _CrosswalkTuple = (
+    ("ISO27001:A.8.25", "ISO27001:A.8.28"),
+    ("SOC2:CC8.1", "SOC2:CC6.1"),
+    ("EU-CRA:Annex-I.1",),
+    ("DORA:Art.9",),
+)
+_PROFILE_CRYPTO: _CrosswalkTuple = (
+    ("ISO27001:A.8.24",),
+    ("SOC2:CC6.1", "SOC2:CC6.7"),
+    ("EU-CRA:Annex-I.1",),
+    ("DORA:Art.9",),
+)
+_PROFILE_AUDIT: _CrosswalkTuple = (
+    ("ISO27001:A.8.15", "ISO27001:A.8.16"),
+    ("SOC2:CC7.2", "SOC2:CC7.3"),
+    ("EU-CRA:Annex-I.1", "EU-CRA:Art.13"),
+    ("DORA:Art.10",),
+)
+_PROFILE_SUPPLY_CHAIN: _CrosswalkTuple = (
+    ("ISO27001:A.8.8", "ISO27001:A.5.21"),
+    ("SOC2:CC7.1", "SOC2:CC9.2"),
+    ("EU-CRA:Annex-I.2", "EU-CRA:Art.14"),
+    ("DORA:Art.28", "DORA:Art.9"),
+)
+_PROFILE_HARDENING: _CrosswalkTuple = (
+    ("ISO27001:A.8.9", "ISO27001:A.8.28"),
+    ("SOC2:CC6.6", "SOC2:CC7.1"),
+    ("EU-CRA:Annex-I.1",),
+    ("DORA:Art.9", "DORA:Art.11"),
+)
+_PROFILE_GOVERNANCE: _CrosswalkTuple = (
+    ("ISO27001:A.8.25", "ISO27001:A.8.29"),
+    ("SOC2:CC8.1",),
+    ("EU-CRA:Art.13", "EU-CRA:Annex-I.1"),
+    ("DORA:Art.24", "DORA:Art.25"),
+)
+
+_RULE_PROFILES: dict[str, _CrosswalkTuple] = {
+    "SEC-02": _PROFILE_ACCESS,
+    "SEC-07": _PROFILE_HARDENING,
+    "SEC-08": _PROFILE_HARDENING,
+    "SEC-09": _PROFILE_SUPPLY_CHAIN,
+    "SEC-10": _PROFILE_CRYPTO,
+    "SEC-11": _PROFILE_AUDIT,
+    "SEC-12": _PROFILE_ACCESS,
+    "SEC-13": _PROFILE_ACCESS,
+    "SEC-14": _PROFILE_AUDIT,
+    "SEC-15": _PROFILE_CRYPTO,
+    "SEC-16": _PROFILE_ACCESS,
+    "SEC-RSC-01": _PROFILE_ACCESS,
+    "SEC-MOB-01": _PROFILE_CRYPTO,
+    "SEC-WS-PUBSUB-01": _PROFILE_ACCESS,
+    "SEC-PATH-01": _PROFILE_ACCESS,
+    "QA-PG17-RLS": _PROFILE_ACCESS,
+    "QA-DOCKER-LOCK-01": _PROFILE_SUPPLY_CHAIN,
+    "QA-PLAYWRIGHT-PIN-01": _PROFILE_SUPPLY_CHAIN,
+    "QA-VAULT-FIPS-SSRF": _PROFILE_CRYPTO,
+    "QA-HEALTH-01": _PROFILE_AUDIT,
+    "QA-SMOKE-01": _PROFILE_HARDENING,
+    "QA-SSR-HYDRATION-01": _PROFILE_HARDENING,
+    "QA-KARATE-IDEMP": _PROFILE_HARDENING,
+    "QA-PROMPT-GUARD": _PROFILE_APPSEC,
+}
+
+_CATEGORY_PROFILES: dict[str, _CrosswalkTuple] = {
+    "ci-supply-chain": _PROFILE_SUPPLY_CHAIN,
+    "vulnerability-management": _PROFILE_SUPPLY_CHAIN,
+    "application-security": _PROFILE_APPSEC,
+    "frontend-security": _PROFILE_HARDENING,
+    "architecture-governance": _PROFILE_GOVERNANCE,
+    "prototype-hardening": _PROFILE_APPSEC,
+    "test-governance": _PROFILE_GOVERNANCE,
+    "devsecops-governance": _PROFILE_GOVERNANCE,
+    "general-governance": _PROFILE_GOVERNANCE,
+}
+
+
+def _split_framework_tokens(raw: str) -> set[str]:
+    tokens = [part.strip().lower() for part in raw.split(",")]
+    if not tokens or "" in tokens:
+        raise ComplianceBundleError("Invalid --frameworks value: empty framework token.")
+    return set(tokens)
+
+
+def _validate_framework_tokens(selected: set[str]) -> None:
+    unknown = sorted(selected - VALID_FRAMEWORKS - {"all"})
+    if unknown:
+        supported = ", ".join((*ALL_FRAMEWORKS, "all"))
+        raise ComplianceBundleError(
+            f"Unsupported compliance framework(s): {', '.join(unknown)}. Supported: {supported}."
+        )
+
+
+def parse_frameworks(raw: str | None) -> tuple[str, ...]:
+    """Parse and validate `--frameworks` CSV into deterministic canonical order."""
+    if raw is None:
+        return DEFAULT_FRAMEWORKS
+    selected = _split_framework_tokens(raw)
+    _validate_framework_tokens(selected)
+    if "all" in selected:
+        return ALL_FRAMEWORKS
+    return tuple(fw for fw in ALL_FRAMEWORKS if fw in selected)
+
+
+def is_default_frameworks(frameworks: tuple[str, ...]) -> bool:
+    """Return True when frameworks match the bit-for-bit v1.0.0 default (`stig,asvs`)."""
+    return frameworks == DEFAULT_FRAMEWORKS
+
+
+def _resolve_extended_ids(rule_id: str, category: str) -> _CrosswalkTuple:
+    if rule_id in _RULE_PROFILES:
+        return _RULE_PROFILES[rule_id]
+    return _CATEGORY_PROFILES.get(category, _PROFILE_GOVERNANCE)
 
 
 @dataclass(frozen=True)
@@ -18,6 +165,22 @@ class ControlMapping:
     asvs_ids: tuple[str, ...]
     category: str
     default_severity: str
+    iso27001_ids: tuple[str, ...] = ()
+    soc2_ids: tuple[str, ...] = ()
+    eu_cra_ids: tuple[str, ...] = ()
+    dora_ids: tuple[str, ...] = ()
+
+    def ids_for_framework(self, framework: str) -> tuple[str, ...]:
+        """Return canonical control IDs mapped to the requested framework key."""
+        table: dict[str, tuple[str, ...]] = {
+            "stig": self.stig_ids,
+            "asvs": self.asvs_ids,
+            "iso27001": self.iso27001_ids,
+            "soc2": self.soc2_ids,
+            "eu-cra": self.eu_cra_ids,
+            "dora": self.dora_ids,
+        }
+        return table.get(framework, ())
 
 
 def _entry(
@@ -26,13 +189,19 @@ def _entry(
     stigs: tuple[str, ...],
     asvs: tuple[str, ...],
 ) -> ControlMapping:
+    category = _infer_category(rule_id)
+    iso_ids, soc2_ids, cra_ids, dora_ids = _resolve_extended_ids(rule_id, category)
     return ControlMapping(
         rule_id=rule_id,
         title=title,
         stig_ids=stigs,
         asvs_ids=asvs,
-        category=_infer_category(rule_id),
+        category=category,
         default_severity=_infer_default_severity(rule_id),
+        iso27001_ids=iso_ids,
+        soc2_ids=soc2_ids,
+        eu_cra_ids=cra_ids,
+        dora_ids=dora_ids,
     )
 
 
@@ -398,6 +567,7 @@ _PREFIX_FALLBACKS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], str], ...]
 def _lookup_prefix_fallback(normalized: str) -> ControlMapping | None:
     for prefix, stigs, asvs, category in _PREFIX_FALLBACKS:
         if normalized.startswith(prefix):
+            iso_ids, soc2_ids, cra_ids, dora_ids = _resolve_extended_ids(normalized, category)
             return ControlMapping(
                 rule_id=normalized,
                 title=f"Mapped External Control ({normalized})",
@@ -405,18 +575,23 @@ def _lookup_prefix_fallback(normalized: str) -> ControlMapping | None:
                 asvs_ids=asvs,
                 category=category,
                 default_severity="MEDIUM",
+                iso27001_ids=iso_ids,
+                soc2_ids=soc2_ids,
+                eu_cra_ids=cra_ids,
+                dora_ids=dora_ids,
             )
     return None
 
 
 def lookup_control(rule_id: str) -> ControlMapping:
-    """Resolve a QA-11X rule or scanner finding ID to DISA STIG V6R5 and OWASP ASVS 5.0."""
+    """Resolve a QA-11X rule or scanner finding ID to supported compliance frameworks."""
     normalized = rule_id.strip().upper() or "UNKNOWN"
     if normalized in CONTROL_CATALOG:
         return CONTROL_CATALOG[normalized]
     matched = _lookup_prefix_fallback(normalized)
     if matched is not None:
         return matched
+    iso_ids, soc2_ids, cra_ids, dora_ids = _resolve_extended_ids(normalized, "general-governance")
     return ControlMapping(
         rule_id=normalized,
         title=f"Unclassified Control ({normalized})",
@@ -424,6 +599,10 @@ def lookup_control(rule_id: str) -> ControlMapping:
         asvs_ids=("ASVS-5.0-V15.1.1",),
         category="general-governance",
         default_severity="MEDIUM",
+        iso27001_ids=iso_ids,
+        soc2_ids=soc2_ids,
+        eu_cra_ids=cra_ids,
+        dora_ids=dora_ids,
     )
 
 
