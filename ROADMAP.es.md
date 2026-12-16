@@ -12,22 +12,13 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A — Standard QA-11X):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que mantenedores y agentes IA vean prioridades vigentes sin ruido histórico.
 > 2. Cuando un hito alcanza `100%`, sus entregables se resumen bajo `## [Unreleased]` en [`CHANGELOG.es.md`](CHANGELOG.es.md) (con espejo en `CHANGELOG.md`) y se gradúa fuera de `ROADMAP.{md,es.md}`.
-> 3. **Historial Entregado (`v0.1.0–v1.1.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
+> 3. **Historial Entregado (`v0.1.0–v1.2.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
 
 ---
 
 ## 📊 Hitos Activos y Planificados
 
-| Hito | Alcance, Versión Objetivo, Ola y Dependencias | Prioridad y Criterios de Salida Verificables | Estado | Progreso |
-| :--- | :--- | :--- | :---: | :---: |
-| **Ola 5 (`v1.2.0`)** | Firma Asimétrica Offline `Cosign` (`Paso 19 / 5.3`, aditiva junto a HMAC-SHA256 `v1`) | **P1** · `--key` local + `--tlog-upload=false --offline=true`, `0` SaaS/Rekor, `0` código fuente | ⏳ Pendiente | `0%` |
-
----
-
-## ⏳ Ola 5 (`v1.2.0`) — Firma Asimétrica Offline `Cosign`
-
-- [ ] Añadir firma y verificación asimétrica offline opt-in con `Cosign` (`--key` local, `--tlog-upload=false --offline=true`) para `provenance.intoto.jsonl` y `bundle-manifest.json` junto a HMAC-SHA256 `v1` retrocompatible (Ola 5 Paso 19).
-- [ ] Seguir futuras versiones menores de NIST OSCAL `1.x` y CycloneDX `1.7+` de forma aditiva sin romper `bundle-manifest.json` (`schema_version: 1`) ni `traceability-matrix.json` (`schema_version: 1`).
+> _No hay hitos activos ni planificados en cola actualmente (`v0.1.0–v1.2.0` entregados, incluyendo OSCAL multi-framework de Ola 4 y sidecars separados Cosign v3 offline de Ola 5; consulta [`CHANGELOG.es.md`](CHANGELOG.es.md) y [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem))._
 
 ---
 

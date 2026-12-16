@@ -50,7 +50,7 @@ def test_v100_frozen_bundle_schemas_and_oscal_113_contract(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     """REQ-005: freeze bundle-manifest v1, traceability-matrix v1, OSCAL 1.1.3 & in-toto/SLSA."""
-    assert __version__ == "1.1.0"
+    assert __version__ == "1.2.0"
     repo_dir = create_nominal_repo(tmp_path / "nominal-repo")
     out_dir = tmp_path / "bundle-out"
     monkeypatch.setenv("QA11X_ATTESTATION_KEY", FAKE_ATTESTATION_KEY)
@@ -75,7 +75,7 @@ def test_v100_frozen_bundle_schemas_and_oscal_113_contract(
         (out_dir / "bundle-manifest.json").read_text(encoding="utf-8"),
         "bundle-manifest.json",
     )
-    assert manifest["bundle_version"] == "1.1.0"
+    assert manifest["bundle_version"] == "1.2.0"
     assert validate_schema(manifest, _load_schema("bundle-manifest.v1.schema.json")) == []
 
     matrix = parse_json_strict(

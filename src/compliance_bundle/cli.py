@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from compliance_bundle import __version__
+from compliance_bundle._cosign import CosignVerifyOptions, sign_bundle_artifacts
 from compliance_bundle._security import (
     ComplianceBundleError,
     format_json_deterministic,
@@ -74,6 +75,7 @@ class BuildOptions:
     signing_key: str | None = None
     repo_name: str | None = None
     frameworks: tuple[str, ...] = DEFAULT_FRAMEWORKS
+    cosign_key: Path | None = None
 
 
 def _write_artifact(bundle_dir: Path, name: str, content: str) -> BundleFileEntry:
@@ -132,6 +134,8 @@ def build_bundle(options: BuildOptions) -> dict[str, Any]:
     manifest_entry = _write_artifact(
         options.output, MANIFEST_FILENAME, format_json_deterministic(manifest)
     )
+    if options.cosign_key is not None:
+        sign_bundle_artifacts(options.output, options.cosign_key, options.repo)
     return _finalize_build_summary(options, manifest, manifest_entry.sha256, len(subjects) + 2)
 
 
@@ -160,6 +164,12 @@ def _finalize_build_summary(
     }
     if not is_default_frameworks(options.frameworks):
         summary["frameworks"] = list(options.frameworks)
+    if options.cosign_key is not None:
+        summary["cosign_signed"] = True
+        summary["cosign_sidecars"] = [
+            f"{PROVENANCE_FILENAME}.cosign.bundle",
+            f"{MANIFEST_FILENAME}.cosign.bundle",
+        ]
     return summary
 
 
@@ -247,6 +257,7 @@ def _handle_build(args: argparse.Namespace) -> int:
         signing_key=os.environ.get(SIGNING_KEY_ENV) or None,
         repo_name=args.repo_name,
         frameworks=parse_frameworks(args.frameworks),
+        cosign_key=Path(args.cosign_key) if args.cosign_key else None,
     )
     summary = build_bundle(options)
     _emit_output(summary, bool(args.json))
@@ -255,10 +266,15 @@ def _handle_build(args: argparse.Namespace) -> int:
 
 def _handle_verify(args: argparse.Namespace) -> int:
     signing_key = os.environ.get(SIGNING_KEY_ENV) or None
+    cosign_opts = CosignVerifyOptions(
+        pub_key=Path(args.cosign_pub) if args.cosign_pub else None,
+        require_cosign=bool(args.require_cosign),
+    )
     result = verify_bundle(
         Path(args.bundle),
         signing_key=signing_key,
         require_signature=bool(args.require_signature),
+        cosign_options=cosign_opts,
     )
     _emit_output(result.to_dict(), bool(args.json))
     return 0 if result.valid else 1
@@ -274,6 +290,14 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compliance-bundle",
         description="Local-first NIST OSCAL 1.1.3 Release Evidence Bundler for QA-11X.",
+        epilog=(
+            "Examples:\n"
+            "  compliance-bundle build --repo . --output ./out --frameworks all --json\n"
+            "  compliance-bundle build --repo . --output ./out --cosign-key /keys/cosign.key\n"
+            "  compliance-bundle verify --bundle ./out --cosign-pub /keys/cosign.pub --json\n"
+            "Exit codes: 0=OK, 1=FAIL/TAMPER, 2=CLI_ERROR"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "-V", "--version", action="version", version=f"qa-11x-compliance-bundle {__version__}"
@@ -295,6 +319,11 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     p_build.add_argument(
+        "--cosign-key",
+        default=None,
+        help="Optional external Cosign private PEM key for detached .cosign.bundle sidecars",
+    )
+    p_build.add_argument(
         "--archive", nargs="?", const="", default=None, help="Emit deterministic .tar.gz archive"
     )
     p_build.add_argument("--json", action="store_true", help="Emit JSON output")
@@ -305,6 +334,16 @@ def _build_parser() -> argparse.ArgumentParser:
         "--require-signature",
         action="store_true",
         help="Fail closed if COMPLIANCE_SIGNING_KEY or hmac_sha256 is missing",
+    )
+    p_verify.add_argument(
+        "--cosign-pub",
+        default=None,
+        help="Optional Cosign public PEM key to verify detached .cosign.bundle sidecars offline",
+    )
+    p_verify.add_argument(
+        "--require-cosign",
+        action="store_true",
+        help="Fail closed unless detached .cosign.bundle sidecars exist and verify",
     )
     p_verify.add_argument("--json", action="store_true", help="Emit JSON output")
 

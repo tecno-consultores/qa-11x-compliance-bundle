@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores) -->
 
-# Testing Strategy & Scoreboard (`TESTING.md`) — `qa-11x-compliance-bundle` (`v1.1.0`)
+# Testing Strategy & Scoreboard (`TESTING.md`) — `qa-11x-compliance-bundle` (`v1.2.0`)
 
 - **QA-11X Tier:** `enterprise` (`tierConfirmedByUser: true` in `.qa-11x.json`)
 - **Stacks:** `python` (Python 3.15 pure stdlib, `dependencies = []`) + `bash-scripts`
@@ -37,15 +37,15 @@
 
 ---
 
-## Verified Release Scoreboard (`v1.1.0`)
+## Verified Release Scoreboard (`v1.2.0`)
 
 | Suite | Gate Target | Coverage / Metric |
 | :--- | :---: | :--- |
 | Python Static (`ruff`, `mypy --strict`, `radon CC/MI`, `bandit`) | **PASS** | `0` issues, `CC <= 5`, Radon MI Grade `A` across every module |
 | Bash Static (`shellcheck -x`, `shfmt -i 2 -ci -d`, `QA-GIT-MODE-01`) | **PASS** | `0` warnings, `scripts/compliance-bundle.sh` mode `100755` |
-| Python Unit (`pytest --cov-branch`) | **PASS** | `59/59` passed (incl. multi-framework `--frameworks` & `v1.0.0` bit-for-bit default parity), `98.34%` line & branch coverage (`>= 95.0%`) |
-| Bash Unit (`BATS-core` + rootless `kcov`) | **PASS** | `7/7` passed, `100.00%` line coverage (`163/163`, `readlink -f`, `--frameworks`, dir + `.tar.gz` verify) |
-| Embedded Offline Lab (`make qa-lab`) | **PASS** | `0.10s` (`< 60s`), Zero-Footprint, bit-for-bit double-build determinism (`stig,asvs` & `all`), `0` leaks |
-| Offline Mutation Gate (`make qa-mutation`) | **PASS** | `87.44%` MSI (`3,397` killed / `488` survived, `>= 80.0%`, offline `--network none`) |
-| Local Debian Package Smoke (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_1.1.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` & offline smoke verified |
-| Governance, CALM & Security | **PASS** | `tier: enterprise` (`0` blockers), FINOS CALM `1.2` (`1.1.0`, `5` nodes / `4` relationships / `4` controls), `0` STIG/OWASP findings |
+| Python Unit (`pytest --cov-branch`) | **PASS** | `61/61` passed (incl. M49 offline Cosign v3 detached sidecars, `--frameworks` & `v1.0.0` bit-for-bit default parity), `98.49%` line & branch coverage (`>= 95.0%`) |
+| Bash Unit (`BATS-core` + rootless `kcov`) | **PASS** | `8/8` passed, `100.00%` line coverage (`193/193`, `readlink -f`, `--frameworks`, `--cosign-key`/`--cosign-pub`, dir + `.tar.gz` verify) |
+| Embedded Offline Lab (`make qa-lab`) | **PASS** | `0.74s` (`< 60s`), Zero-Footprint, bit-for-bit determinism + offline Cosign roundtrip/tamper mutant, `0` leaks |
+| Offline Mutation Gate (`make qa-mutation`) | **PASS** | `87.44%` MSI (`>= 80.0%`, offline `--network none`) |
+| Debian Payload Readiness (Launchpad.net manual packaging) | **PASS** | Verified clean payload (`src/compliance_bundle/*.py` `0644`, `scripts/compliance-bundle.sh` `0755`, `0` `.deb` CI builds) |
+| Governance, CALM & Security | **PASS** | `tier: enterprise` (`0` blockers), FINOS CALM `1.2` (`1.2.0`, `5` nodes / `4` relationships / `4` controls), `0` STIG/OWASP findings |

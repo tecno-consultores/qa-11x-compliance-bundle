@@ -13,7 +13,7 @@ SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 SCRIPT_DIR="$(dirname "${SCRIPT_PATH}")"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-PY_IMG="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653}"
+PY_IMG="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7}"
 QA_CPU_LIMIT="${QA_CPU_LIMIT:-2}"
 QA_MEM_LIMIT="${QA_MEM_LIMIT:-2g}"
 QA_PIDS_LIMIT="${QA_PIDS_LIMIT:-256}"
@@ -23,13 +23,13 @@ usage() {
 Usage: ./scripts/compliance-bundle.sh <command> [options]
 
 Commands:
-  build --repo <dir> --output <dir> [--lang en|es] [--timestamp <iso8601>] [--frameworks <csv>] [--archive [path]] [--json]
+  build --repo <dir> --output <dir> [--lang en|es] [--timestamp <iso8601>] [--frameworks <csv>] [--cosign-key <pem>] [--archive [path]] [--json]
       Collect QA-11X evidence read-only (--repo :ro) and emit a deterministic
       NIST OSCAL 1.1.3 Release Evidence Bundle offline (--network none).
 
-  verify --bundle <dir|tar.gz> [--require-signature] [--json]
+  verify --bundle <dir|tar.gz> [--require-signature] [--cosign-pub <pem>] [--require-cosign] [--json]
       Verify SHA-256 manifest digests, multi-line in-toto SLSA v1/v1.1 VSA
-      provenance, and optional HMAC-SHA256 seal offline (--network none).
+      provenance, optional HMAC-SHA256 seal, and detached Cosign sidecars offline.
 
   inspect --bundle <dir> [--json]
       Inspect summary metadata of an existing compliance bundle (:ro).
@@ -37,9 +37,20 @@ Commands:
   --version | -V    Show tool version.
   --help    | -h    Show this help message.
 
+Examples:
+  ./scripts/compliance-bundle.sh build --repo . --output ./out --frameworks all --json
+  ./scripts/compliance-bundle.sh build --repo . --output ./out --cosign-key ~/.keys/cosign.key
+  ./scripts/compliance-bundle.sh verify --bundle ./out --cosign-pub ~/.keys/cosign.pub --require-cosign --json
+
+Exit codes:
+  0  PASS (valid bundle / metadata inspected)
+  1  FAIL (tamper, missing evidence, invalid HMAC/Cosign, or host error)
+  2  CLI argument validation error
+
 Environment variables (never passed via CLI argv):
   QA11X_ATTESTATION_KEY   Optional HMAC key to verify pr_verdict_attestation.json.
   COMPLIANCE_SIGNING_KEY  Optional HMAC key to seal/verify bundle-manifest.json.
+  COSIGN_PASSWORD         Optional passphrase for encrypted Cosign private key.
 EOF
 }
 
@@ -83,6 +94,9 @@ run_python_container() {
   if [ -n "${COMPLIANCE_SIGNING_KEY:-}" ]; then
     docker_args+=(-e COMPLIANCE_SIGNING_KEY)
   fi
+  if [ -n "${COSIGN_PASSWORD+x}" ]; then
+    docker_args+=(-e COSIGN_PASSWORD)
+  fi
   docker "${docker_args[@]}" "$@"
 }
 
@@ -96,6 +110,7 @@ cmd_build() {
   local lang="en"
   local timestamp=""
   local frameworks=""
+  local cosign_key=""
   local archive_enabled=0
   local archive_path=""
   local json_mode=0
@@ -125,6 +140,11 @@ cmd_build() {
       --frameworks)
         [ "$#" -ge 2 ] || die "--frameworks requires a comma-separated list"
         frameworks="$2"
+        shift 2
+        ;;
+      --cosign-key)
+        [ "$#" -ge 2 ] || die "--cosign-key requires a PEM key file path"
+        cosign_key="$2"
         shift 2
         ;;
       --archive)
@@ -161,6 +181,16 @@ cmd_build() {
   if [ -n "${frameworks}" ]; then
     cli_args+=(--frameworks "${frameworks}")
   fi
+  if [ -n "${cosign_key}" ]; then
+    [ -f "${cosign_key}" ] || die "Cosign private key file not found: ${cosign_key}"
+    local abs_key
+    abs_key="$(readlink -f "${cosign_key}")"
+    case "${abs_key}" in
+      "${abs_repo}/"*) die "[QA-COSIGN-KEY-IN-REPO] Private key must reside outside --repo: ${cosign_key}" ;;
+    esac
+    mount_args+=(-v "${abs_key}:/keys/cosign.key:ro")
+    cli_args+=(--cosign-key /keys/cosign.key)
+  fi
   if [ "${archive_enabled}" -eq 1 ]; then
     local target_archive="${archive_path:-${abs_output}.tar.gz}"
     local arch_dir arch_base abs_arch_dir
@@ -181,6 +211,8 @@ cmd_build() {
 cmd_verify() {
   local bundle=""
   local require_sig=0
+  local cosign_pub=""
+  local require_cosign=0
   local json_mode=0
 
   while [ "$#" -gt 0 ]; do
@@ -194,6 +226,15 @@ cmd_verify() {
         require_sig=1
         shift
         ;;
+      --cosign-pub)
+        [ "$#" -ge 2 ] || die "--cosign-pub requires a public PEM key file path"
+        cosign_pub="$2"
+        shift 2
+        ;;
+      --require-cosign)
+        require_cosign=1
+        shift
+        ;;
       --json)
         json_mode=1
         shift
@@ -205,17 +246,18 @@ cmd_verify() {
   done
 
   [ -n "${bundle}" ] || die "verify requires --bundle <dir|tar.gz>"
-  local mount_spec container_target
+  local mount_args=()
+  local container_target
   if [ -d "${bundle}" ]; then
     local abs_bundle
     abs_bundle="$(resolve_abs_dir "${bundle}")"
-    mount_spec="${abs_bundle}:/bundle:ro"
+    mount_args+=(-v "${abs_bundle}:/bundle:ro")
     container_target="/bundle"
   elif [ -f "${bundle}" ]; then
     local abs_parent file_base
     abs_parent="$(resolve_abs_dir "$(dirname "${bundle}")")"
     file_base="$(basename "${bundle}")"
-    mount_spec="${abs_parent}/${file_base}:/bundle.tar.gz:ro"
+    mount_args+=(-v "${abs_parent}/${file_base}:/bundle.tar.gz:ro")
     container_target="/bundle.tar.gz"
   else
     die "Bundle directory or archive not found: ${bundle}"
@@ -225,11 +267,21 @@ cmd_verify() {
   if [ "${require_sig}" -eq 1 ]; then
     cli_args+=(--require-signature)
   fi
+  if [ -n "${cosign_pub}" ]; then
+    [ -f "${cosign_pub}" ] || die "Cosign public key file not found: ${cosign_pub}"
+    local abs_pub
+    abs_pub="$(readlink -f "${cosign_pub}")"
+    mount_args+=(-v "${abs_pub}:/keys/cosign.pub:ro")
+    cli_args+=(--cosign-pub /keys/cosign.pub)
+  fi
+  if [ "${require_cosign}" -eq 1 ]; then
+    cli_args+=(--require-cosign)
+  fi
   if [ "${json_mode}" -eq 1 ]; then
     cli_args+=(--json)
   fi
 
-  run_python_container -v "${mount_spec}" "${PY_IMG}" python3 -m compliance_bundle "${cli_args[@]}"
+  run_python_container "${mount_args[@]}" "${PY_IMG}" python3 -m compliance_bundle "${cli_args[@]}"
 }
 
 cmd_inspect() {

@@ -11,6 +11,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from compliance_bundle._cosign import (
+    COSIGN_SIDECAR_FILES,
+    CosignVerifyOptions,
+    verify_bundle_cosign,
+)
 from compliance_bundle._sarif_validate import assert_no_forbidden_sarif_keys
 from compliance_bundle._security import (
     ComplianceBundleError,
@@ -46,10 +51,11 @@ class VerificationResult:
     verdict: str
     repository: str
     commit_sha: str
+    cosign_status: str = "unsigned"
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize verification result to JSON dictionary."""
-        return {
+        payload: dict[str, Any] = {
             "valid": self.valid,
             "errors": list(self.errors),
             "checked_files": self.checked_files,
@@ -58,6 +64,9 @@ class VerificationResult:
             "repository": self.repository,
             "commit_sha": self.commit_sha,
         }
+        if self.cosign_status != "unsigned":
+            payload["cosign_status"] = self.cosign_status
+        return payload
 
 
 def _failed_verification(error: str) -> VerificationResult:
@@ -69,6 +78,7 @@ def _failed_verification(error: str) -> VerificationResult:
         verdict="UNKNOWN",
         repository="UNKNOWN",
         commit_sha="UNKNOWN",
+        cosign_status="error",
     )
 
 
@@ -127,6 +137,10 @@ def _check_manifest_seal(
     return hmac_status, errors
 
 
+def _is_manifest_tracked_file(safe: Path, rel: str) -> bool:
+    return safe.is_file() and rel != MANIFEST_FILENAME and rel not in COSIGN_SIDECAR_FILES
+
+
 def _list_bundle_files(bundle_dir: Path) -> tuple[set[str], list[str]]:
     root_real = bundle_dir.resolve()
     actual: set[str] = set()
@@ -138,7 +152,7 @@ def _list_bundle_files(bundle_dir: Path) -> tuple[set[str], list[str]]:
         except ComplianceBundleError as exc:
             errors.append(str(exc))
             continue
-        if safe.is_file() and rel != MANIFEST_FILENAME:
+        if _is_manifest_tracked_file(safe, rel):
             actual.add(rel)
     return actual, errors
 
@@ -323,7 +337,10 @@ def _verify_bundle_privacy(bundle_dir: Path, expected_map: dict[str, str]) -> li
 
 
 def _verify_bundle_dir(
-    bundle_dir: Path, signing_key: str | None, require_signature: bool
+    bundle_dir: Path,
+    signing_key: str | None,
+    require_signature: bool,
+    cosign_options: CosignVerifyOptions | None = None,
 ) -> VerificationResult:
     try:
         manifest = load_json_strict(bundle_dir, MANIFEST_FILENAME)
@@ -336,6 +353,8 @@ def _verify_bundle_dir(
     errors.extend(file_errors)
     errors.extend(_verify_provenance(bundle_dir, expected_map))
     errors.extend(_verify_bundle_privacy(bundle_dir, expected_map))
+    cosign_status, cosign_errors = verify_bundle_cosign(bundle_dir, cosign_options)
+    errors.extend(cosign_errors)
     return VerificationResult(
         valid=len(errors) == 0,
         errors=tuple(errors),
@@ -344,6 +363,7 @@ def _verify_bundle_dir(
         verdict=str(manifest.get("verdict", "UNKNOWN")),
         repository=str(manifest.get("repository", "UNKNOWN")),
         commit_sha=str(manifest.get("commit_sha", "UNKNOWN")),
+        cosign_status=cosign_status,
     )
 
 
@@ -351,8 +371,9 @@ def verify_bundle(
     bundle_dir: Path,
     signing_key: str | None = None,
     require_signature: bool = False,
+    cosign_options: CosignVerifyOptions | None = None,
 ) -> VerificationResult:
-    """Verify bundle dir or `.tar.gz` SHA-256 digests, multi-line JSONL provenance, and HMAC."""
+    """Verify bundle dir or `.tar.gz` SHA-256 digests, provenance, HMAC, and Cosign sidecars."""
     if bundle_dir.is_file():
         with tempfile.TemporaryDirectory(prefix="qa11x-verify-") as tmp_dir:
             stage_dir = Path(tmp_dir)
@@ -360,7 +381,7 @@ def verify_bundle(
                 extract_archive_safely(bundle_dir, stage_dir)
             except (ComplianceBundleError, tarfile.TarError, OSError, EOFError) as exc:
                 return _failed_verification(f"Invalid bundle archive: {exc}")
-            return _verify_bundle_dir(stage_dir, signing_key, require_signature)
+            return _verify_bundle_dir(stage_dir, signing_key, require_signature, cosign_options)
     if not bundle_dir.is_dir():
         return _failed_verification(f"Bundle directory not found: {bundle_dir}")
-    return _verify_bundle_dir(bundle_dir, signing_key, require_signature)
+    return _verify_bundle_dir(bundle_dir, signing_key, require_signature, cosign_options)

@@ -4,14 +4,14 @@
 
 ## Primary CLI Entrypoint (`./scripts/compliance-bundle.sh`, `100755`)
 Runs strictly offline (`--network none`, `--read-only`, non-root) inside pinned `sinfallas/base-python-uv:3.15`:
-- `./scripts/compliance-bundle.sh build --repo <dir> --output <dir> [--lang en|es] [--timestamp <iso8601>] [--frameworks <csv>] [--archive [path]] [--json]`
+- `./scripts/compliance-bundle.sh build --repo <dir> --output <dir> [--lang en|es] [--timestamp <iso8601>] [--frameworks <csv>] [--cosign-key <pem>] [--archive [path]] [--json]`
   - Mounts `--repo` read-only (`:ro`); never packages source code (`SEC-06`).
   - `--frameworks`: comma-separated list (`stig`, `asvs`, `iso27001`, `soc2`, `eu-cra`, `dora`, `all`; default `stig,asvs` preserves v1.0.0 bit-for-bit output; links OpenVEX v0.2.0 to `EU-CRA` / `ISO 27001 A.8.8`).
-- `./scripts/compliance-bundle.sh verify --bundle <dir|tar.gz> [--require-signature] [--json]`
+- `./scripts/compliance-bundle.sh verify --bundle <dir|tar.gz> [--require-signature] [--cosign-pub <pem>] [--require-cosign] [--json]`
   - Verifies SHA-256 digests in `bundle-manifest.json`, `provenance.intoto.jsonl`, and optional HMAC-SHA256 / Cosign sidecar signatures.
 - `./scripts/compliance-bundle.sh inspect --bundle <dir> [--json]` — Read-only bundle metadata summary.
 - `./scripts/compliance-bundle.sh --version` | `--help`
-- Env vars (never CLI argv): `QA11X_ATTESTATION_KEY`, `COMPLIANCE_SIGNING_KEY`.
+- Env vars (never CLI argv): `QA11X_ATTESTATION_KEY`, `COMPLIANCE_SIGNING_KEY`, `COSIGN_PASSWORD`.
 
 ## Exit Codes & Outputs
 - Exit codes: `0` PASS, `1` verification/tamper/missing-evidence failure, `2` CLI/path (`SEC-PATH-01`) error.

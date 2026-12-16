@@ -12,22 +12,13 @@
 > **LIVING ROADMAP POLICY (Pattern A — Standard QA-11X):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so maintainers and AI agents see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize deliverables under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) (and mirror in `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}`.
-> 3. **Delivered History (`v0.1.0–v1.1.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
+> 3. **Delivered History (`v0.1.0–v1.2.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
 
 ---
 
 ## 📊 Active & Planned Milestones
 
-| Milestone | Scope, Target Release, Wave & Dependencies | Priority & Verifiable Exit Criteria | Status | Progress |
-| :--- | :--- | :--- | :---: | :---: |
-| **Wave 5 (`v1.2.0`)** | Offline Asymmetric `Cosign` Signing (`Step 19 / 5.3`, additive alongside HMAC-SHA256 `v1`) | **P1** · `--key` local + `--tlog-upload=false --offline=true`, `0` SaaS/Rekor, `0` source code | ⏳ Pending | `0%` |
-
----
-
-## ⏳ Wave 5 (`v1.2.0`) — Offline Asymmetric `Cosign` Signing
-
-- [ ] Add opt-in offline asymmetric `Cosign` signing and verification (`--key` local, `--tlog-upload=false --offline=true`) for `provenance.intoto.jsonl` and `bundle-manifest.json` alongside backward-compatible HMAC-SHA256 `v1` (Wave 5 Step 19).
-- [ ] Track future NIST OSCAL `1.x` minor releases and CycloneDX `1.7+` additive fields without breaking `bundle-manifest.json` (`schema_version: 1`) or `traceability-matrix.json` (`schema_version: 1`).
+> _No active or planned milestones are currently queued (`v0.1.0–v1.2.0` delivered, including Wave 4 multi-framework OSCAL and Wave 5 offline Cosign v3 detached sidecars; see [`CHANGELOG.md`](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem))._
 
 ---
 

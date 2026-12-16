@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores) -->
 
-# Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-compliance-bundle` (`v1.1.0`)
+# Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-compliance-bundle` (`v1.2.0`)
 
 - **Tier QA-11X:** `enterprise` (`tierConfirmedByUser: true` en `.qa-11x.json`)
 - **Stacks:** `python` (Python 3.15 stdlib puro, `dependencies = []`) + `bash-scripts`
@@ -37,15 +37,15 @@
 
 ---
 
-## Tablero Verificado de Liberación (`v1.1.0`)
+## Tablero Verificado de Liberación (`v1.2.0`)
 
 | Suite | Objetivo | Cobertura / Métrica |
 | :--- | :---: | :--- |
 | Análisis Estático Python (`ruff`, `mypy --strict`, `radon CC/MI`, `bandit`) | **PASS** | `0` hallazgos, `CC <= 5`, Radon MI Grado `A` en cada módulo |
 | Análisis Estático Bash (`shellcheck -x`, `shfmt -i 2 -ci -d`, `QA-GIT-MODE-01`) | **PASS** | `0` advertencias, `scripts/compliance-bundle.sh` en modo `100755` |
-| Pruebas Unitarias Python (`pytest --cov-branch`) | **PASS** | `59/59` aprobadas (incl. `--frameworks` multi-framework y paridad bit a bit `v1.0.0`), `98.34%` cobertura líneas y ramas (`>= 95.0%`) |
-| Pruebas Unitarias Bash (`BATS-core` + `kcov` rootless) | **PASS** | `7/7` aprobadas, `100.00%` cobertura de líneas (`163/163`, `readlink -f`, `--frameworks`, verify dir y `.tar.gz`) |
-| Laboratorio Embebido Offline (`make qa-lab`) | **PASS** | `0.10s` (`< 60s`), Zero-Footprint, determinismo bit a bit doble build (`stig,asvs` y `all`), `0` fugas |
-| Compuerta de Mutación Offline (`make qa-mutation`) | **PASS** | `87.44%` MSI (`3,397` eliminados / `488` sobrevivientes, `>= 80.0%`, sin red `--network none`) |
-| Smoke de Paquete Debian Local (`make build-deb`) | **PASS** | `qa-11x-compliance-bundle_1.1.0_all.deb` (`Architecture: all`, `Recommends: docker.io \| docker-ce-cli`), `SHA256SUMS` y smoke offline verificados |
-| Gobernanza, CALM y Seguridad | **PASS** | `tier: enterprise` (`0` bloqueos), FINOS CALM `1.2` (`1.1.0`, `5` nodos / `4` relaciones / `4` controles), `0` hallazgos STIG/OWASP |
+| Pruebas Unitarias Python (`pytest --cov-branch`) | **PASS** | `61/61` aprobadas (incl. sidecars Cosign v3 offline M49, `--frameworks` y paridad bit a bit `v1.0.0`), `98.49%` cobertura líneas y ramas (`>= 95.0%`) |
+| Pruebas Unitarias Bash (`BATS-core` + `kcov` rootless) | **PASS** | `8/8` aprobadas, `100.00%` cobertura de líneas (`193/193`, `readlink -f`, `--frameworks`, `--cosign-key`/`--cosign-pub`, verify dir y `.tar.gz`) |
+| Laboratorio Embebido Offline (`make qa-lab`) | **PASS** | `0.74s` (`< 60s`), Zero-Footprint, determinismo bit a bit + mutante Cosign offline, `0` fugas |
+| Compuerta de Mutación Offline (`make qa-mutation`) | **PASS** | `87.44%` MSI (`>= 80.0%`, sin red `--network none`) |
+| Payload Debian Listo (empaquetado manual Launchpad.net) | **PASS** | Payload limpio verificado (`src/compliance_bundle/*.py` `0644`, `scripts/compliance-bundle.sh` `0755`, `0` builds `.deb` en CI) |
+| Gobernanza, CALM y Seguridad | **PASS** | `tier: enterprise` (`0` bloqueos), FINOS CALM `1.2` (`1.2.0`, `5` nodos / `4` relaciones / `4` controles), `0` hallazgos STIG/OWASP |

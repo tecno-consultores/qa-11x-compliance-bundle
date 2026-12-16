@@ -112,7 +112,7 @@ EOF
 
   run "${sym_dir}/qa-11x-compliance-bundle" --version
   assert_success
-  assert_output --partial "qa-11x-compliance-bundle 1.1.0"
+  assert_output --partial "qa-11x-compliance-bundle 1.2.0"
 }
 
 @test "help and bare invocation exit 0 with usage" {
@@ -192,7 +192,7 @@ EOF
 
   run bash "${SCRIPT}" --version
   assert_success
-  assert_output --partial "qa-11x-compliance-bundle 1.1.0"
+  assert_output --partial "qa-11x-compliance-bundle 1.2.0"
 
   local sample_repo="${BATS_TEST_TMPDIR}/sample-repo"
   local out_dir="${BATS_TEST_TMPDIR}/bundle-out"
@@ -287,4 +287,51 @@ EOF
   run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${BATS_TEST_TMPDIR}/bad-fw2" --frameworks bogus
   assert_failure
   assert_output --partial "Unsupported compliance framework"
+}
+
+@test "M49 forwards --cosign-key, --cosign-pub, --require-cosign and blocks in-repo private keys" {
+  create_docker_shim
+  export PATH="${MOCK_BIN}:${PATH}"
+
+  local sample_repo="${BATS_TEST_TMPDIR}/cs-repo"
+  local out_cs="${BATS_TEST_TMPDIR}/cs-out"
+  mkdir -p "${sample_repo}/architecture"
+  printf '{"nodes":[],"relationships":[],"controls":{}}\n' >"${sample_repo}/architecture/app.calm.json"
+
+  # Reject key inside --repo on host before launching container
+  local leaked_key="${sample_repo}/leaked.key"
+  printf 'KEY\n' >"${leaked_key}"
+  run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${out_cs}" --cosign-key "${leaked_key}"
+  assert_failure
+  assert_output --partial "QA-COSIGN-KEY-IN-REPO"
+
+  # Reject missing key / pub files
+  run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${out_cs}" --cosign-key "${BATS_TEST_TMPDIR}/nope.key"
+  assert_failure
+  assert_output --partial "Cosign private key file not found"
+
+  run bash "${SCRIPT}" verify --bundle "${sample_repo}" --cosign-pub "${BATS_TEST_TMPDIR}/nope.pub"
+  assert_failure
+  assert_output --partial "Cosign public key file not found"
+
+  # Verify mount forwarding for external key/pub and COSIGN_PASSWORD env-only pass-through
+  local ext_key="${BATS_TEST_TMPDIR}/ext.key"
+  local ext_pub="${BATS_TEST_TMPDIR}/ext.pub"
+  printf 'KEY\n' >"${ext_key}"
+  printf 'PUB\n' >"${ext_pub}"
+  COSIGN_PASSWORD="secret-pass-never-argv" \
+    run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${out_cs}" --cosign-key "${ext_key}"
+  # Shim runs python3 without cosign binary inside qa-bash; docker args still must mount key :ro and keep password out of argv
+  run grep -F ":/keys/cosign.key:ro" "${DOCKER_LOG_FILE}"
+  assert_success
+  run grep -F "secret-pass-never-argv" "${DOCKER_LOG_FILE}"
+  assert_failure
+
+  run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${out_cs}"
+  assert_success
+  run bash "${SCRIPT}" verify --bundle "${out_cs}" --cosign-pub "${ext_pub}" --require-cosign --json
+  assert_failure
+  assert_output --partial "QA-COSIGN-MISSING"
+  run grep -F ":/keys/cosign.pub:ro" "${DOCKER_LOG_FILE}"
+  assert_success
 }

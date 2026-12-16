@@ -15,6 +15,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -324,6 +325,57 @@ def _verify_mutants(work_root: Path, nominal_bundle: Path) -> None:
         info.size = len(payload)
         tar.addfile(info, io.BytesIO(payload))
     _require(not verify_bundle(evil_arc).valid, "Traversal .tar.gz member passed verify")
+    _verify_cosign_mutant(work_root)
+
+
+def _verify_cosign_mutant(work_root: Path) -> None:
+    """Offline Cosign detached sidecar roundtrip + 1-byte tamper mutant (M49)."""
+    cosign_bin = shutil.which("cosign")
+    if cosign_bin is None:
+        return
+    from compliance_bundle._cosign import CosignVerifyOptions, sidecar_path_for
+
+    key_dir = work_root / "lab-cosign-keys"
+    key_dir.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ)
+    env["COSIGN_PASSWORD"] = ""
+    subprocess.run(  # noqa: S603
+        [cosign_bin, "generate-key-pair"],
+        cwd=str(key_dir),
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    signed_out = work_root / "nominal-cosign-out"
+    build_bundle(
+        BuildOptions(
+            repo=LAB_ROOT / "fixtures" / "nominal",
+            output=signed_out,
+            timestamp=FIXED_TS,
+            attestation_key=LAB_ATT_KEY,
+            signing_key=LAB_SIGN_KEY,
+            cosign_key=key_dir / "cosign.key",
+        )
+    )
+    ok_res = verify_bundle(
+        signed_out,
+        signing_key=LAB_SIGN_KEY,
+        require_signature=True,
+        cosign_options=CosignVerifyOptions(pub_key=key_dir / "cosign.pub", require_cosign=True),
+    )
+    _require(ok_res.valid and ok_res.cosign_status == "verified", "Cosign roundtrip failed")
+    sc_path = sidecar_path_for(signed_out / MANIFEST_FILENAME)
+    sc_doc = json.loads(sc_path.read_text(encoding="utf-8"))
+    sig = str(sc_doc["messageSignature"]["signature"])
+    sc_doc["messageSignature"]["signature"] = ("A" if sig[0] != "A" else "B") + sig[1:]
+    sc_path.write_text(json.dumps(sc_doc), encoding="utf-8")
+    bad_res = verify_bundle(
+        signed_out,
+        signing_key=LAB_SIGN_KEY,
+        cosign_options=CosignVerifyOptions(pub_key=key_dir / "cosign.pub", require_cosign=True),
+    )
+    _require(not bad_res.valid, "Tampered Cosign sidecar passed verify")
 
 
 def run_lab() -> int:

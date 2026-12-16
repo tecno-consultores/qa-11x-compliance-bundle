@@ -9,6 +9,14 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-16
+
+### Añadido
+- **Ola 5 Paso 19 (`5.3` / M49) — Sidecars Separados Asimétricos Offline con Cosign v3 (`src/compliance_bundle/_cosign.py`, `src/compliance_bundle/{cli,_verify_bundle}.py`, `scripts/compliance-bundle.sh`):**
+  - Añadida firma y verificación asimétrica offline en Python 3.15 stdlib puro sobre `Cosign v3.1.6` (`--cosign-key <pem>` en `build`, `--cosign-pub <pem>` + `--require-cosign` en `verify`, cero llamadas a Fulcio/Rekor vía `signing-config.json` offline vacío + `--insecure-ignore-tlog=true`).
+  - Emite sidecars separados `provenance.intoto.jsonl.cosign.bundle` y `bundle-manifest.json.cosign.bundle` preservando `bundle-manifest.json`, `provenance.intoto.jsonl`, `manifest_sha256` y salidas sin firma/HMAC `v1.0.0`/`v1.1.0` `100%` idénticos bit a bit (`I1`).
+  - Aplicadas guardias fail-closed rechazando claves privadas PEM dentro de `--repo`, `--output` o cualquier worktree Git (`QA-COSIGN-KEY-IN-REPO`), symlinks (`SEC-PATH-01`), sidecars parciales/alterados y claves públicas incorrectas; mejorado `--help` con ejemplos y códigos de salida (`QA-CLI-DUAL-UX-01`), rotado `sinfallas/base-python-uv:3.15@sha256:b7b2fe03...`, y co-evolucionadas Pytest (`61/61`, `98.49%` ramas), BATS/kcov (`8/8`, `100.00%` `193/193`) y `tests/lab/verify_lab.py` (`0.74s` Zero-Footprint).
+
 ## [1.1.0] - 2026-12-16
 
 ### Añadido
