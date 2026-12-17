@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -229,9 +230,42 @@ def inspect_bundle(bundle_dir: Path) -> dict[str, Any]:
     }
 
 
-def _emit_output(payload: dict[str, Any], as_json: bool) -> None:
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+DEFAULT_JSON_LIMIT = 20
+
+
+def _strip_ansi_obj(value: Any) -> Any:
+    if isinstance(value, str):
+        return _ANSI_RE.sub("", value)
+    if isinstance(value, dict):
+        return {k: _strip_ansi_obj(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_strip_ansi_obj(item) for item in value]
+    return value
+
+
+def _bound_json_payload(payload: dict[str, Any], *, limit: int, full: bool) -> dict[str, Any]:
+    out = dict(payload)
+    errs = out.get("errors")
+    if not full and limit > 0 and isinstance(errs, list) and len(errs) > limit:
+        out["errors"] = errs[:limit]
+        out["truncated"] = True
+        out["remaining"] = len(errs) - limit
+    return out
+
+
+def _emit_output(
+    payload: dict[str, Any],
+    as_json: bool,
+    *,
+    limit: int = DEFAULT_JSON_LIMIT,
+    full: bool = False,
+) -> None:
     if as_json:
-        sys.stdout.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+        bounded = _bound_json_payload(payload, limit=limit, full=full)
+        cleaned = _strip_ansi_obj(bounded)
+        raw = json.dumps(cleaned, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        sys.stdout.write(_ANSI_RE.sub("", raw) + "\n")
         return
     for key, value in payload.items():
         sys.stdout.write(f"{key}: {value}\n")
@@ -276,7 +310,12 @@ def _handle_verify(args: argparse.Namespace) -> int:
         require_signature=bool(args.require_signature),
         cosign_options=cosign_opts,
     )
-    _emit_output(result.to_dict(), bool(args.json))
+    _emit_output(
+        result.to_dict(),
+        bool(args.json),
+        limit=int(getattr(args, "limit", DEFAULT_JSON_LIMIT)),
+        full=bool(getattr(args, "full", False)),
+    )
     return 0 if result.valid else 1
 
 
@@ -345,7 +384,16 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Fail closed unless detached .cosign.bundle sidecars exist and verify",
     )
-    p_verify.add_argument("--json", action="store_true", help="Emit JSON output")
+    p_verify.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_JSON_LIMIT,
+        help="Max errors in --json stdout (default: 20; 0=unlimited)",
+    )
+    p_verify.add_argument(
+        "--full", action="store_true", help="Disable --limit truncation in --json stdout"
+    )
+    p_verify.add_argument("--json", action="store_true", help="Emit compact JSON output")
 
     p_inspect = sub.add_parser("inspect", help="Display summary metadata of a compliance bundle")
     p_inspect.add_argument("--bundle", required=True, help="Bundle directory to inspect")

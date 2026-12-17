@@ -503,3 +503,27 @@ def test_verify_bundle_covers_archive_limits_and_provenance_edge_errors(
     oscal_doc["snippet"] = "RAW_SOURCE_LEAK"
     oscal_path.write_text(json.dumps(oscal_doc) + "\n", encoding="utf-8")
     assert "SEC-06" in "\n".join(verify_bundle(bundle).errors)
+
+
+def test_mandate5_compact_bounded_ansi_free_cli_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """QA-AI-TOKEN-ECON-01: compact ANSI-free JSON, PASS<=2KB, bounded FAIL<=8KB, --full."""
+    from compliance_bundle.cli import _emit_output
+
+    _emit_output({"msg": "\x1b[32mOK\x1b[0m", "items": ["\x1b[31mX\x1b[0m"], "n": 1}, as_json=True)
+    raw_ok = capsys.readouterr().out.strip()
+    assert "\n" not in raw_ok and "\x1b[" not in raw_ok
+    assert raw_ok == '{"items":["X"],"msg":"OK","n":1}'
+
+    many_errs = [f"error-{i:03d}" for i in range(35)]
+    _emit_output({"valid": False, "errors": many_errs}, as_json=True, limit=15, full=False)
+    raw_fail = capsys.readouterr().out.strip()
+    assert "\n" not in raw_fail and len(raw_fail.encode("utf-8")) <= 8192
+    fail_doc = json.loads(raw_fail)
+    assert fail_doc["truncated"] is True and fail_doc["remaining"] == 20
+    assert len(fail_doc["errors"]) == 15
+
+    _emit_output({"valid": False, "errors": many_errs}, as_json=True, limit=15, full=True)
+    full_doc = json.loads(capsys.readouterr().out.strip())
+    assert "truncated" not in full_doc and len(full_doc["errors"]) == 35

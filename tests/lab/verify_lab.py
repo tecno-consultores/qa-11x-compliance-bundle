@@ -378,6 +378,45 @@ def _verify_cosign_mutant(work_root: Path) -> None:
     _require(not bad_res.valid, "Tampered Cosign sidecar passed verify")
 
 
+def _verify_token_economy(work_root: Path, nominal_bundle: Path) -> None:
+    """Verify QA-AI-TOKEN-ECON-01: compact ANSI-free JSON, PASS<=2KB, FAIL<=8KB, docs<=4KB/8KB."""
+    import contextlib
+
+    from compliance_bundle.cli import main as cli_main
+
+    repo_root = LAB_ROOT.parent.parent
+    _require((repo_root / "llms.txt").stat().st_size <= 4096, "llms.txt exceeds 4096 B")
+    _require((repo_root / "AGENTS.md").stat().st_size <= 8192, "AGENTS.md exceeds 8192 B")
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc_pass = cli_main(["verify", "--bundle", str(nominal_bundle), "--json"])
+    pass_raw = buf.getvalue().strip()
+    _require(rc_pass == 0, "PASS verify --json returned non-zero")
+    _require("\n" not in pass_raw and "\x1b[" not in pass_raw, "PASS JSON not compact/ANSI-free")
+    _require(len(pass_raw.encode("utf-8")) <= 2048, "PASS --json exceeded 2048 B")
+
+    # Massive synthetic FAIL (>30 missing files in bundle manifest -> truncated <= 8192 B)
+    massive_dir = work_root / "massive-fail-bundle"
+    shutil.copytree(nominal_bundle, massive_dir)
+    man_path = massive_dir / MANIFEST_FILENAME
+    man_doc = json.loads(man_path.read_text(encoding="utf-8"))
+    for i in range(35):
+        man_doc["files"].append({"path": f"missing-{i:03d}.json", "sha256": "0" * 64, "bytes": 1})
+    man_path.write_text(json.dumps(man_doc, indent=2) + "\n", encoding="utf-8")
+
+    fail_buf = io.StringIO()
+    with contextlib.redirect_stdout(fail_buf):
+        rc_fail = cli_main(["verify", "--bundle", str(massive_dir), "--json"])
+    fail_raw = fail_buf.getvalue().strip()
+    _require(rc_fail == 1, "Massive broken bundle unexpectedly passed")
+    _require("\n" not in fail_raw and "\x1b[" not in fail_raw, "FAIL JSON not compact/ANSI-free")
+    _require(len(fail_raw.encode("utf-8")) <= 8192, "Massive FAIL --json exceeded 8192 B")
+    fail_doc = json.loads(fail_raw)
+    _require(fail_doc.get("truncated") is True, "Massive FAIL missing truncated=true")
+    _require(int(fail_doc.get("remaining", 0)) > 0, "Massive FAIL missing remaining>0")
+
+
 def run_lab() -> int:
     """Execute full offline embedded laboratory and assert Zero-Footprint + <60s budget."""
     started = time.monotonic()
@@ -388,12 +427,13 @@ def run_lab() -> int:
         nominal_bundle = _verify_nominal_r1_r5_r6(work_root)
         _verify_degraded(work_root)
         _verify_mutants(work_root, nominal_bundle)
+        _verify_token_economy(work_root, nominal_bundle)
     elapsed = time.monotonic() - started
     after_hashes = _snapshot_tree(LAB_ROOT)
     _require(before_hashes == after_hashes, "Zero-Footprint violation: tests/lab/ was mutated")
     _require(elapsed < MAX_RUNTIME_SECONDS, f"Lab exceeded 60s budget ({elapsed:.2f}s)")
     print(
-        "[qa-lab] PASS virgin+nominal(R1/R5/R6/OSCAL-1.1.3/VSA)+degraded+mutants "
+        "[qa-lab] PASS virgin+nominal(R1/R5/R6/OSCAL-1.1.3/VSA)+degraded+mutants+token-econ "
         f"(Zero-Footprint verified, {elapsed:.2f}s < 60.0s)"
     )
     return 0

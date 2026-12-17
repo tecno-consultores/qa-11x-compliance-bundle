@@ -9,6 +9,11 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 
 ## [Unreleased]
 
+### Añadido
+- **Mandato #5 — Economía Estricta de Tokens para Agentes IA (`QA-AI-TOKEN-ECON-01`, `src/compliance_bundle/cli.py`, `tests/lab/verify_lab.py`, `tests/test_provenance_archive_cli.unit.py`):**
+  - Migrada la salida CLI `--json` a JSON compacto minificado libre de ANSI (`PASS <= 2 KB`) con truncamiento acotado de `errors` (`--limit` por defecto `20`, opt-in `--full`, `truncated: true`, `remaining: N`, `FAIL <= 8 KB`) preservando `100%` idénticos bit a bit los archivos/tarballs en disco (`v1.0.0`).
+  - Añadidas aserciones offline `QA-AI-TOKEN-ECON-01` (`PASS <= 2 KB`, `FAIL` masivo `<= 8 KB`, `0` ANSI, `llms.txt <= 4 KB`, `AGENTS.md <= 8 KB`) en `tests/lab/verify_lab.py`.
+
 ## [1.2.0] - 2026-12-16
 
 ### Añadido
