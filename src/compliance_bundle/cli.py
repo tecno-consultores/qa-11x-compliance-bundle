@@ -238,9 +238,9 @@ def _strip_ansi_obj(value: Any) -> Any:
     if isinstance(value, str):
         return _ANSI_RE.sub("", value)
     if isinstance(value, dict):
-        return {k: _strip_ansi_obj(v) for k, v in value.items()}
+        return dict(zip(value.keys(), map(_strip_ansi_obj, value.values()), strict=True))
     if isinstance(value, (list, tuple)):
-        return [_strip_ansi_obj(item) for item in value]
+        return list(map(_strip_ansi_obj, value))
     return value
 
 

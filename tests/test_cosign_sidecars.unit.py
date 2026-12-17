@@ -240,39 +240,30 @@ def test_cosign_error_paths_and_security_guards(tmp_path: Path, monkeypatch: Any
         )
     monkeypatch.delenv("QA11X_COSIGN_BIN", raising=False)
 
-    # Stubbed cosign returning exit 1, non-dict JSON, and I1 mutation guard
+    # Stubbed cosign returning exit 1, non-dict JSON, and I1 mutation guard (noexec /tmp safe)
     art = tmp_path / "art.json"
     art.write_text("{}\n", encoding="utf-8")
-    fail_stub = tmp_path / "cosign-fail.sh"
-    fail_stub.write_text("#!/bin/sh\necho boom >&2\nexit 1\n", encoding="utf-8")
-    fail_stub.chmod(0o755)
+
+    def _fail_cmd(_args: list[str], _env: dict[str, str] | None = None) -> tuple[int, str]:
+        return 1, "boom"
+
+    monkeypatch.setattr("compliance_bundle._cosign._run_cosign_cmd", _fail_cmd)
     with pytest.raises(ComplianceBundleError, match="QA-COSIGN-SIGN-FAILED"):
-        sign_artifact_offline(art, ext_key, str(fail_stub))
+        sign_artifact_offline(art, ext_key, "cosign")
 
-    arr_stub = tmp_path / "cosign-arr.sh"
-    arr_stub.write_text(
-        "#!/bin/sh\n"
-        "while [ $# -gt 0 ]; do\n"
-        '  if [ "$1" = "--bundle" ]; then echo "[]" > "$2"; shift 2; else shift; fi\n'
-        "done\n",
-        encoding="utf-8",
-    )
-    arr_stub.chmod(0o755)
+    def _arr_cmd(args: list[str], _env: dict[str, str] | None = None) -> tuple[int, str]:
+        Path(args[args.index("--bundle") + 1]).write_text("[]\n", encoding="utf-8")
+        return 0, ""
+
+    monkeypatch.setattr("compliance_bundle._cosign._run_cosign_cmd", _arr_cmd)
     with pytest.raises(ComplianceBundleError, match="JSON root must be an object"):
-        sign_artifact_offline(art, ext_key, str(arr_stub))
+        sign_artifact_offline(art, ext_key, "cosign")
 
-    mut_stub = tmp_path / "cosign-mut.sh"
-    mut_stub.write_text(
-        "#!/bin/sh\n"
-        'out=""; last=""\n'
-        'for a in "$@"; do\n'
-        '  if [ "$last" = "--bundle" ]; then out="$a"; fi\n'
-        '  last="$a"\n'
-        "done\n"
-        'echo "{}" > "$out"\n'
-        'echo "mut" >> "$last"\n',
-        encoding="utf-8",
-    )
-    mut_stub.chmod(0o755)
+    def _mut_cmd(args: list[str], _env: dict[str, str] | None = None) -> tuple[int, str]:
+        Path(args[args.index("--bundle") + 1]).write_text("{}\n", encoding="utf-8")
+        Path(args[-1]).write_text("{}\nmut\n", encoding="utf-8")
+        return 0, ""
+
+    monkeypatch.setattr("compliance_bundle._cosign._run_cosign_cmd", _mut_cmd)
     with pytest.raises(ComplianceBundleError, match="I1"):
-        sign_artifact_offline(art, ext_key, str(mut_stub))
+        sign_artifact_offline(art, ext_key, "cosign")
