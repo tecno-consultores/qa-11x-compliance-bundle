@@ -223,7 +223,7 @@ EOF
       --archive "${arch_file}" \
       --json
   assert_success
-  assert_output --partial '"signed": true'
+  assert_output --partial '"signed":true'
   [ -f "${out_dir}/oscal-assessment-results.json" ]
   [ -f "${out_dir}/bundle-manifest.json" ]
   [ -f "${arch_file}" ]
@@ -244,25 +244,25 @@ EOF
 
   run bash "${SCRIPT}" inspect --bundle "${out_dir}" --json
   assert_success
-  assert_output --partial '"oscal_version": "1.1.3"'
+  assert_output --partial '"oscal_version":"1.1.3"'
 
   COMPLIANCE_SIGNING_KEY="fake-bats-sign-key-0002" \
     run bash "${SCRIPT}" verify --bundle "${out_dir}" --require-signature --json
   assert_success
-  assert_output --partial '"valid": true'
+  assert_output --partial '"valid":true'
 
   # Verify .tar.gz archive directly (REQ-004 / REQ-007)
   COMPLIANCE_SIGNING_KEY="fake-bats-sign-key-0002" \
     run bash "${SCRIPT}" verify --bundle "${arch_file}" --require-signature --json
   assert_success
-  assert_output --partial '"valid": true'
+  assert_output --partial '"valid":true'
 
   # 1-byte tamper must fail verify with exit 1
   printf 'x' >>"${out_dir}/EXECUTIVE_AUDIT_REPORT.md"
   COMPLIANCE_SIGNING_KEY="fake-bats-sign-key-0002" \
     run bash "${SCRIPT}" verify --bundle "${out_dir}" --require-signature --json
   assert_failure
-  assert_output --partial '"valid": false'
+  assert_output --partial '"valid":false'
 }
 
 @test "REQ-002 REQ-006 forwards --frameworks and rejects missing/unknown framework values" {
