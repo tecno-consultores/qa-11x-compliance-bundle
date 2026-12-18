@@ -416,6 +416,16 @@ def test_archive_rejects_missing_dir_or_inside_destination_and_deb_control(tmp_p
     declared = {_validate_deb_payload_entry(entry) for entry in manifest["files"]}
     assert "scripts/compliance-bundle.sh" in declared
     assert "LICENSE" in declared
+    assert manifest["symlinks"] == [
+        {
+            "link": "/usr/bin/qa-11x-compliance-bundle",
+            "target": "/usr/share/qa-11x-compliance-bundle/scripts/compliance-bundle.sh",
+        }
+    ]
+    assert (
+        manifest["files"][0]["destination"]
+        == "/usr/share/qa-11x-compliance-bundle/scripts/compliance-bundle.sh"
+    )
     py_sources = {
         p.relative_to(REPO_ROOT).as_posix()
         for p in (REPO_ROOT / "src/compliance_bundle").glob("*.py")

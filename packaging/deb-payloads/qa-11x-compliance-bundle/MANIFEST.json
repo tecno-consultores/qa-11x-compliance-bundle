@@ -21,10 +21,16 @@
     "docker.io | docker-ce-cli"
   ],
   "conflicts": [],
+  "symlinks": [
+    {
+      "link": "/usr/bin/qa-11x-compliance-bundle",
+      "target": "/usr/share/qa-11x-compliance-bundle/scripts/compliance-bundle.sh"
+    }
+  ],
   "files": [
     {
       "source": "scripts/compliance-bundle.sh",
-      "destination": "/usr/bin/qa-11x-compliance-bundle",
+      "destination": "/usr/share/qa-11x-compliance-bundle/scripts/compliance-bundle.sh",
       "mode": "0755",
       "owner": "root",
       "group": "root",
