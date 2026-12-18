@@ -3,7 +3,7 @@
 
 # `qa-11x-compliance-bundle`
 
-> 🌐 **Idioma:** [🇬🇧 Read in English](README.md) · **Español (Espejo 1:1)**
+> 🌐 **Idioma:** [🇬🇧 Read in English](README.md) · **Español (Espejo 1:1)** · 📚 **[Documentación Completa (`docs-11x`)](https://docs-11x.tecnoconsultores.net/es/qa-11x/repos/qa-11x-compliance-bundle/)**
 
 [![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-46b074.svg)](LICENSE)
 [![Tier: Enterprise](https://img.shields.io/badge/QA--11X-Enterprise-22d3ee.svg)](.qa-11x.json)
