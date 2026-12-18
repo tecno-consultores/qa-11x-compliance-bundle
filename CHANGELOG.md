@@ -9,7 +9,10 @@ All notable changes to **qa-11x-compliance-bundle** are documented in this file 
 
 ## [Unreleased]
 
-### Added
+## [1.2.1] - 2026-12-18
+
+### Added & Changed
+- **Launchpad Symlink Manifest:** Updated `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` to declare `/usr/share/qa-11x-compliance-bundle/scripts/compliance-bundle.sh` + `/usr/bin/qa-11x-compliance-bundle` symlink metadata for `readlink -f` resolution.
 - **Wave 5.5 Stabilization (`v1.2.1`, `H-05`, `M-06`, `M-07`):**
   - Migrated Debian distribution to verified Launchpad.net payloads (`packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json`, `26` verified files, `0` `.deb` builders) (`H-05`).
   - Propagated Wave 4–5 telemetry (`_collect_wave45.py`, `100%` coverage) + `4` CALM relationships in `architecture/qa-11x-compliance-bundle.calm.json` (`QA-11X v3.23`) preserving bit-identical `v1.0.0` defaults (`99/99` Pytest `98.71%`, `qa-lab` `0.92s`, Graphify AST `920` nodes / `0` violations).

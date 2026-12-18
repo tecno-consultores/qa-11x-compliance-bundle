@@ -9,7 +9,10 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 
 ## [Unreleased]
 
-### Añadido
+## [1.2.1] - 2026-12-18
+
+### Añadido y Cambiado
+- **Manifiesto Symlink Launchpad:** Actualizado `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` declarando `/usr/share/qa-11x-compliance-bundle/scripts/compliance-bundle.sh` + symlink `/usr/bin/qa-11x-compliance-bundle` para resolución vía `readlink -f`.
 - **Estabilización Ola 5.5 (`v1.2.1`, `H-05`, `M-06`, `M-07`):**
   - Migrada la distribución Debian a payloads verificados para Launchpad.net (`packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json`, `26` archivos verificados, `0` constructores `.deb`) (`H-05`).
   - Propagada telemetría de Olas 4–5 (`_collect_wave45.py`, `100%` cobertura) + `4` relaciones CALM en `architecture/qa-11x-compliance-bundle.calm.json` (`QA-11X v3.23`) preservando determinismo bit a bit `v1.0.0` (`99/99` Pytest `98.71%`, `qa-lab` `0.92s`, Graphify AST `920` nodos / `0` violaciones).
