@@ -42,8 +42,11 @@ from compliance_bundle._security import (  # noqa: E402
 from compliance_bundle.cli import BuildOptions, build_bundle  # noqa: E402
 from compliance_bundle.collectors import (  # noqa: E402
     collect_attestation,
+    collect_calm,
     collect_ci_gate,
+    collect_mutation_summary,
     collect_sarif,
+    collect_sarif_baseline,
 )
 from compliance_bundle.control_catalog import parse_frameworks  # noqa: E402
 from compliance_bundle.provenance import (  # noqa: E402
@@ -417,6 +420,148 @@ def _verify_token_economy(work_root: Path, nominal_bundle: Path) -> None:
     _require(int(fail_doc.get("remaining", 0)) > 0, "Massive FAIL missing remaining>0")
 
 
+def _seed_wave45_repo(work_root: Path) -> Path:
+    repo = work_root / "wave45-repo"
+    shutil.copytree(FIXTURES_DIR / "nominal", repo)
+    _write_signed_attestation(repo, manifest_sha=None)
+    ci_path = repo / ".agents/artifacts/ci_gate_result.json"
+    ci_doc = json.loads(ci_path.read_text(encoding="utf-8"))
+    ci_doc["mutation_msi_pct"] = 92.5
+    ci_doc["mutation_mode"] = "incremental"
+    ci_doc["coverage"] = {
+        "format": "cobertura",
+        "source": "coverage.xml",
+        "line_pct": 98.0,
+        "branch_pct": 96.0,
+        "lines_covered": 98,
+        "lines_valid": 100,
+        "branches_covered": 48,
+        "branches_valid": 50,
+    }
+    ci_doc["tests"] = {
+        "source": "junit.xml",
+        "total": 25,
+        "passed": 25,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+    }
+    ci_path.write_text(json.dumps(ci_doc, indent=2) + "\n", encoding="utf-8")
+    mut_payload = {
+        "schema_version": "1.0",
+        "generated_at_utc": FIXED_TS,
+        "mutation_mode": "incremental",
+        "mutation_msi_pct": 92.5,
+        "min_msi_pct": 80,
+        "status": "PASSED",
+        "scope_files": ["src/app.py"],
+        "mutator": "ast-pytest",
+    }
+    mut_path = repo / ".agents/.cache/mutation_summary.json"
+    mut_path.parent.mkdir(parents=True, exist_ok=True)
+    mut_path.write_text(json.dumps(mut_payload, indent=2) + "\n", encoding="utf-8")
+    bl_payload = {
+        "schema_version": "1.0",
+        "entries": [
+            {
+                "fingerprint": "a" * 64,
+                "rule_id": "QA-STYLE-01",
+                "severity": "LOW",
+                "owner": "qa-lab",
+                "reason": "Tracked brownfield remediation",
+                "created_at": "2026-12-01T00:00:00Z",
+                "expires_at": "2027-01-15T00:00:00Z",
+            }
+        ],
+    }
+    bl_path = repo / ".agents/sarif-baseline.json"
+    bl_path.write_text(json.dumps(bl_payload, indent=2) + "\n", encoding="utf-8")
+    calm_path = repo / "architecture/calm.json"
+    calm_doc = json.loads(calm_path.read_text(encoding="utf-8"))
+    calm_doc["relationships"] = [
+        {
+            "unique-id": "rel-lab-interacts",
+            "relationship-type": {"interacts": {"actor": "lab-edge", "nodes": ["lab-api"]}},
+        },
+        {
+            "unique-id": "rel-lab-deployed",
+            "relationship-type": {"deployed-in": {"container": "lab-edge", "nodes": ["lab-api"]}},
+        },
+        {
+            "unique-id": "rel-lab-composed",
+            "relationship-type": {"composed-of": {"container": "lab-edge", "nodes": ["lab-pg17"]}},
+        },
+    ]
+    calm_path.write_text(json.dumps(calm_doc, indent=2) + "\n", encoding="utf-8")
+    return repo
+
+
+def _verify_wave45_negative_mutants(work_root: Path) -> None:
+    bad_mut = work_root / "deg-mut-skipped"
+    mut_path = bad_mut / ".agents/.cache/mutation_summary.json"
+    mut_path.parent.mkdir(parents=True)
+    skipped_json = (
+        '{"schema_version": "1.0", "mutation_mode": "skipped", "mutation_msi_pct": null}\n'
+    )
+    mut_path.write_text(skipped_json, encoding="utf-8")
+    _assert_raises(ComplianceBundleError, collect_mutation_summary, bad_mut)
+
+    bad_bl = work_root / "deg-bl-snippet"
+    bl_path = bad_bl / ".agents/sarif-baseline.json"
+    bl_path.parent.mkdir(parents=True)
+    snippet_json = '{"schema_version": "1.0", "entries": [], "snippet": "RAW_SOURCE_SNIPPET"}\n'
+    bl_path.write_text(snippet_json, encoding="utf-8")
+    _assert_raises(ComplianceBundleError, collect_sarif_baseline, bad_bl)
+
+    dup_bl = work_root / "deg-bl-dup"
+    dup_path = dup_bl / ".agents/sarif-baseline.json"
+    dup_path.parent.mkdir(parents=True)
+    dup_json = '{"schema_version": "1.0", "entries": [], "entries": []}\n'
+    dup_path.write_text(dup_json, encoding="utf-8")
+    _assert_raises(DuplicateJsonKeyError, collect_sarif_baseline, dup_bl)
+
+    sym_bl = work_root / "deg-bl-sym"
+    (sym_bl / ".agents").mkdir(parents=True)
+    outside = work_root / "outside-bl.json"
+    outside.write_text('{"schema_version": "1.0", "entries": []}\n', encoding="utf-8")
+    os.symlink(outside, sym_bl / ".agents/sarif-baseline.json")
+    _assert_raises(PathContainmentError, collect_sarif_baseline, sym_bl)
+
+
+def _verify_wave45_and_calm(work_root: Path) -> None:
+    """M-06: verify Wave 4-5 evidence propagation, all 4 CALM relation types, and mutants."""
+    repo = _seed_wave45_repo(work_root)
+    rel_types = {rel.relationship_type for rel in collect_calm(repo).relationships}
+    expected_types = {"connects", "interacts", "deployed-in", "composed-of"}
+    _require(rel_types == expected_types, f"Expected all 4 CALM relation types, got {rel_types}")
+
+    out_a, out_b = work_root / "w45-out-a", work_root / "w45-out-b"
+    arc_a, arc_b = work_root / "w45-a.tar.gz", work_root / "w45-b.tar.gz"
+    for out_dir, arc_path in ((out_a, arc_a), (out_b, arc_b)):
+        res = build_bundle(
+            BuildOptions(
+                repo=repo,
+                output=out_dir,
+                timestamp=FIXED_TS,
+                archive_path=arc_path,
+                attestation_key=LAB_ATT_KEY,
+                signing_key=LAB_SIGN_KEY,
+            )
+        )
+        _require(res["verdict"] == "PASS", f"Expected Wave 4-5 PASS, got {res['verdict']}")
+    _require(sha256_file(arc_a) == sha256_file(arc_b), "Wave 4-5 .tar.gz non-deterministic")
+    _require(
+        verify_bundle(arc_a, signing_key=LAB_SIGN_KEY, require_signature=True).valid is True,
+        "Wave 4-5 archive verify failed",
+    )
+    oscal_doc = json.loads((out_a / "oscal-assessment-results.json").read_text(encoding="utf-8"))
+    _require(validate_oscal_113(oscal_doc) == [], "Wave 4-5 OSCAL 1.1.3 validation failed")
+    obs = oscal_doc["assessment-results"]["results"][0]["observations"]
+    _require(len(obs) == 7, f"Expected 7 observations with Wave 4-5 artifacts, got {len(obs)}")
+    _assert_zero_leaks(out_a)
+    _verify_wave45_negative_mutants(work_root)
+
+
 def run_lab() -> int:
     """Execute full offline embedded laboratory and assert Zero-Footprint + <60s budget."""
     started = time.monotonic()
@@ -425,6 +570,7 @@ def run_lab() -> int:
         work_root = Path(tmp_dir)
         _verify_virgin(work_root)
         nominal_bundle = _verify_nominal_r1_r5_r6(work_root)
+        _verify_wave45_and_calm(work_root)
         _verify_degraded(work_root)
         _verify_mutants(work_root, nominal_bundle)
         _verify_token_economy(work_root, nominal_bundle)
@@ -433,8 +579,8 @@ def run_lab() -> int:
     _require(before_hashes == after_hashes, "Zero-Footprint violation: tests/lab/ was mutated")
     _require(elapsed < MAX_RUNTIME_SECONDS, f"Lab exceeded 60s budget ({elapsed:.2f}s)")
     print(
-        "[qa-lab] PASS virgin+nominal(R1/R5/R6/OSCAL-1.1.3/VSA)+degraded+mutants+token-econ "
-        f"(Zero-Footprint verified, {elapsed:.2f}s < 60.0s)"
+        "[qa-lab] PASS virgin+nominal(R1/R5/R6/OSCAL-1.1.3/VSA)+wave45(CALM4)+degraded+mutants"
+        f"+token-econ (Zero-Footprint verified, {elapsed:.2f}s < 60.0s)"
     )
     return 0
 

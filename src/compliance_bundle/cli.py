@@ -96,6 +96,7 @@ def build_bundle(options: BuildOptions) -> dict[str, Any]:
         options.repo,
         attestation_key=options.attestation_key,
         repo_name=options.repo_name,
+        reference_timestamp=timestamp,
     )
     verdict = compute_overall_verdict(evidence)
     rows = build_traceability_rows(evidence)

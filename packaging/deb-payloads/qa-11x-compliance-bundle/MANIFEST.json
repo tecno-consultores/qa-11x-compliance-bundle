@@ -1,0 +1,234 @@
+{
+  "schema_version": "1.0.0",
+  "policy": "manual-launchpad-ppa-only",
+  "package": "qa-11x-compliance-bundle",
+  "version": "1.2.0-1",
+  "section": "devel",
+  "priority": "optional",
+  "architecture": "all",
+  "target_distros": [
+    "ubuntu-24.04",
+    "debian-12"
+  ],
+  "maintainer": "Jesus Palencia <sinfallas@gmail.com>",
+  "homepage": "https://github.com/tecno-consultores/qa-11x-compliance-bundle",
+  "description": "Local-first NIST OSCAL 1.1.3 Release Evidence Bundler for QA-11X",
+  "depends": [
+    "bash (>= 5.0)",
+    "coreutils"
+  ],
+  "recommends": [
+    "docker.io | docker-ce-cli"
+  ],
+  "conflicts": [],
+  "files": [
+    {
+      "source": "scripts/compliance-bundle.sh",
+      "destination": "/usr/bin/qa-11x-compliance-bundle",
+      "mode": "0755",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/__init__.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/__init__.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/__main__.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/__main__.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_collect_calm_supply.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_collect_calm_supply.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_collect_sarif_specs.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_collect_sarif_specs.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_collect_vex_ci.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_collect_vex_ci.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_collect_wave45.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_collect_wave45.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_cosign.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_cosign.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_models.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_models.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_oscal_vex.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_oscal_vex.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_sarif_validate.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_sarif_validate.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_security.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_security.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_verify_archive.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_verify_archive.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/_verify_bundle.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/_verify_bundle.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/archive.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/archive.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/cli.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/cli.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/collectors.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/collectors.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/control_catalog.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/control_catalog.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/oscal_builder.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/oscal_builder.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/provenance.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/provenance.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/report.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/report.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/compliance_bundle/traceability.py",
+      "destination": "/usr/share/qa-11x-compliance-bundle/src/compliance_bundle/traceability.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "schemas/bundle-manifest.v1.schema.json",
+      "destination": "/usr/share/qa-11x-compliance-bundle/schemas/bundle-manifest.v1.schema.json",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "schemas/provenance-statement.v1.schema.json",
+      "destination": "/usr/share/qa-11x-compliance-bundle/schemas/provenance-statement.v1.schema.json",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "schemas/traceability-matrix.v1.schema.json",
+      "destination": "/usr/share/qa-11x-compliance-bundle/schemas/traceability-matrix.v1.schema.json",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "LICENSE",
+      "destination": "/usr/share/qa-11x-compliance-bundle/LICENSE",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    }
+  ]
+}

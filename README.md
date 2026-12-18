@@ -14,7 +14,7 @@
 **Local-first, cryptographically verifiable Release Evidence Bundler for the [QA-11X](https://github.com/tecno-consultores/qa-11x) DevSecOps ecosystem.**
 
 > **Standalone Tool Usage Model (Important):**
-> - **Install/Clone Separately:** Clone `qa-11x-compliance-bundle` outside your application repositories, or install the locally built `Architecture: all` Debian/Ubuntu package (`make build-deb` → `/usr/bin/qa-11x-compliance-bundle` → `/usr/share/qa-11x-compliance-bundle/`). **Never vendor or copy this tool into target user repositories.**
+> - **Install/Clone Separately:** Clone `qa-11x-compliance-bundle` outside your application repositories, or install the manually packaged Launchpad.net PPA Debian/Ubuntu package (`packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` → `/usr/bin/qa-11x-compliance-bundle` → `/usr/share/qa-11x-compliance-bundle/`). **Never vendor or copy this tool into target user repositories.**
 > - **Zero PyPI & Zero New Docker Image:** Pure Python 3.15 stdlib (`dependencies = []`, zero PyPI package). Reuses the pinned `sinfallas/base-python-uv:3.15` runtime unmodified under strict offline Rule Zero (`--network none --read-only --cap-drop=ALL`).
 > - **Read-Only Target Execution:** Invoke from your standalone checkout (or `/usr/bin/qa-11x-compliance-bundle` resolved via `readlink -f`) mounting any target QA-11X repository strictly read-only (`--repo :ro`):
 >   `./scripts/compliance-bundle.sh build --repo ../my-service --output ./out/release --archive`
@@ -76,11 +76,11 @@ Running `./scripts/compliance-bundle.sh build` produces a deterministic director
 # 3. Inspect bundle metadata (OSCAL 1.1.3, risks, back-matter, SLSA v1/v1.1 VSA)
 ./scripts/compliance-bundle.sh inspect --bundle ./out/release-v1.0.0 --json
 
-# 4. Run QA suites, embedded offline lab, mutation gate, and optional local .deb build
-make qa-all       # ruff CC<=5, mypy --strict, radon Grade A, bandit, pytest >=95%, BATS+kcov >=95%
-make qa-lab       # embedded offline lab (trimodal + mutants, <60s, Zero-Footprint)
-make qa-mutation  # offline mutmut mutation testing (MSI >= 80%)
-make build-deb    # local Architecture: all .deb + dist/SHA256SUMS + offline Docker smoke test
+# 4. Run QA suites, embedded offline lab, mutation gate, and Launchpad.net payload verification
+make qa-all              # ruff CC<=5, mypy --strict, radon Grade A, bandit, pytest >=95%, BATS+kcov >=95%
+make qa-lab              # embedded offline lab (trimodal + mutants, <60s, Zero-Footprint)
+make qa-mutation         # offline mutmut mutation testing (MSI >= 80%)
+make verify-deb-payload  # verify Launchpad.net manual deb payload MANIFEST.json (zero .deb built)
 ```
 
 ---
@@ -100,9 +100,9 @@ make build-deb    # local Architecture: all .deb + dist/SHA256SUMS + offline Doc
 | **Core Engine** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) *(local: `qa-testing-blueprints`)* | Standard QA-11X blueprints (`15` stacks), `13` modular skills, `20` canonical MCP tools, `14` CLI commands | `npmjs` (`@sinfallas/mcp-qa-11x`) + MCP Registry |
 | **Public Portal** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Official unified end-user portal for the entire QA-11X suite (bilingual SSG, `/ecosystem/`, `/benchmarks/`, `llms.txt`) | Cloudflare Pages (`https://qa-11x.tecnoconsultores.net/`) |
 | **Ground-Truth Lab** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Multi-stack polyrepo testbed, opt-in A/B runner (`benchmarks/agentic/`), and chained 9-repo E2E (`E2E-01`/`E2E-02`) | Local Git clone + Rule Zero Docker |
-| **Fleet Ops** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Local OCI digest verifier, runtime contract certifier, and atomic `@sha256:` rotator (`33` images) | Standalone Git clone + `.deb` (`Architecture: all`) |
+| **Fleet Ops** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Local OCI digest verifier, runtime contract certifier, and atomic `@sha256:` rotator (`45` images) | Standalone Git clone + manual Launchpad.net PPA payload |
 | **CI Adapters** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Verification-only CI templates for GitLab CI Components, Azure DevOps, Bitbucket, and Forgejo/Gitea | Git ref/SHA-40 (direct GitHub + GitLab mirror) |
-| **Compliance** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Deterministic zero-source NIST OSCAL 1.1.3, traceability matrix, and in-toto/SLSA v1.1 Release Evidence Bundler | Standalone Git clone + `.deb` (`Architecture: all`) |
+| **Compliance** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Deterministic zero-source NIST OSCAL 1.1.3, traceability matrix, and in-toto/SLSA v1.1 Release Evidence Bundler | Standalone Git clone + manual Launchpad.net PPA payload |
 | **Governance Hub** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Self-hosted multi-tenant FastAPI + PG17 RLS + WORM + KeyDB + Vue 3 governance portal (zero source upload) | Docker Compose + Docker Hub (`sinfallas/qa-11x-hub-{api,web}`) |
 | **Visual Studio** | [`tecno-consultores/qa-11x-ui`](https://github.com/tecno-consultores/qa-11x-ui) | Strictly read-only `SEP-1865` single-file MCP App (`< 2 MiB`, `1` model tool) for Antigravity, VS Code & MCP hosts | `npmjs` (`@sinfallas/qa-11x-ui`) + MCP Registry |
 | **Benchmarks** | [`tecno-consultores/qa-11x-bench`](https://github.com/tecno-consultores/qa-11x-bench) | `$0` offline statistical validator (`pass^k`, bootstrap CI), versioned registry, and `dist/leaderboard.json` builder | Local Git clone + feeds `qa-11x-website` |

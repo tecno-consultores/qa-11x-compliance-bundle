@@ -6,7 +6,7 @@
 - **QA-11X Tier:** `enterprise` (`tierConfirmedByUser: true` in `.qa-11x.json`)
 - **Stacks:** `python` (Python 3.15 pure stdlib, `dependencies = []`) + `bash-scripts`
 - **Active Feature Specs:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`REQ-001`..`REQ-008`) · [`docs/specs/features/v110-multi-framework-oscal.spec.md`](docs/specs/features/v110-multi-framework-oscal.spec.md) (`REQ-001`..`REQ-006`)
-- **Rule Zero:** 100% of linters, typecheckers, unit suites, BATS/kcov, embedded lab, mutation gates, and Debian packaging smoke checks run inside digest-pinned, non-root, offline (`network_mode: none`) ephemeral Docker containers serialized one container at a time (`QA_MAX_CONCURRENT_CONTAINERS=1`).
+- **Rule Zero:** 100% of linters, typecheckers, unit suites, BATS/kcov, embedded lab, mutation gates, and Launchpad.net payload manifest checks run inside digest-pinned, non-root, offline (`network_mode: none`) ephemeral Docker containers serialized one container at a time (`QA_MAX_CONCURRENT_CONTAINERS=1`).
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](TESTING.es.md)
 
@@ -21,7 +21,7 @@
 | `make qa-bats` | `BATS-core` + rootless `kcov` (`cap_drop: [ALL]`, `no-new-privileges:true`) | `>= 95.0%` Bash line coverage (`readlink -f`, directory & `.tar.gz` verify) |
 | `make qa-lab` | Embedded offline lab `tests/lab/verify_lab.py` (trimodal + adversarial mutants) | `< 60s`, `--network none`, double-build determinism, `0` leaks, Zero-Footprint |
 | `make qa-mutation` | Offline `mutmut` mutation testing on `src/compliance_bundle/` inside `qa-python` | `>= 80.0%` Mutation Score Indicator (MSI) |
-| `make build-deb` | Local Rule Zero `dpkg-deb --build --root-owner-group` (`Architecture: all`) + `dist/SHA256SUMS` + offline Docker smoke test | `sha256sum -c`, `dpkg-deb --info/--contents`, `readlink -f`, `--help` PASS |
+| `make verify-deb-payload` | Pure Python 3.15 stdlib verification of `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` (`manual-launchpad-ppa-only`, zero `.deb` built) | Every declared file exists, `0755`/`0644` disk & git modes match, `0` legacy `packaging/deb/` or `.deb` artifacts |
 | `make qa-all` | Full local verification (`qa-lint` + `qa-unit`) | `0` failures |
 | `make qa-clean` | Purges Level-1 technical caches while preserving reports and Docker images | Clean worktree |
 
@@ -47,5 +47,5 @@
 | Bash Unit (`BATS-core` + rootless `kcov`) | **PASS** | `8/8` passed, `100.00%` line coverage (`193/193`, `readlink -f`, `--frameworks`, `--cosign-key`/`--cosign-pub`, dir + `.tar.gz` verify) |
 | Embedded Offline Lab (`make qa-lab`) | **PASS** | `0.74s` (`< 60s`), Zero-Footprint, bit-for-bit determinism + offline Cosign roundtrip/tamper mutant, `0` leaks |
 | Offline Mutation Gate (`make qa-mutation`) | **PASS** | `87.44%` MSI (`>= 80.0%`, offline `--network none`) |
-| Debian Payload Readiness (Launchpad.net manual packaging) | **PASS** | Verified clean payload (`src/compliance_bundle/*.py` `0644`, `scripts/compliance-bundle.sh` `0755`, `0` `.deb` CI builds) |
+| Debian Payload Readiness (`make verify-deb-payload`, Launchpad.net manual PPA) | **PASS** | `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` verified (`25` files, `0755`/`0644`, `0` `.deb` built) |
 | Governance, CALM & Security | **PASS** | `tier: enterprise` (`0` blockers), FINOS CALM `1.2` (`1.2.0`, `5` nodes / `4` relationships / `4` controls), `0` STIG/OWASP findings |

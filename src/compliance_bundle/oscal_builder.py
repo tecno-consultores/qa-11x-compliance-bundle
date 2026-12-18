@@ -11,6 +11,8 @@ from compliance_bundle import __version__
 from compliance_bundle._oscal_vex import (
     build_back_matter,
     build_ci_gate_observation,
+    build_mutation_summary_observation,
+    build_sarif_baseline_observation,
     build_vex_risks,
     make_relevant_evidence,
 )
@@ -98,6 +100,28 @@ def _build_supply_chain_observation(
     return _attach_relevant_evidence(obs, paths, resource_map)
 
 
+def _optional_observations(
+    evidence: CollectedEvidence, timestamp: str, resource_map: dict[str, str]
+) -> list[dict[str, Any]]:
+    prefix = f"{evidence.repo_name}:{evidence.commit_sha}:{timestamp}"
+    extra: list[dict[str, Any]] = []
+    if evidence.ci_gate is not None:
+        extra.append(build_ci_gate_observation(prefix, evidence.ci_gate, timestamp, resource_map))
+    if evidence.mutation_summary is not None:
+        extra.append(
+            build_mutation_summary_observation(
+                prefix, evidence.mutation_summary, timestamp, resource_map
+            )
+        )
+    if evidence.sarif_baseline is not None:
+        extra.append(
+            build_sarif_baseline_observation(
+                prefix, evidence.sarif_baseline, timestamp, resource_map
+            )
+        )
+    return extra
+
+
 def _build_observations(
     evidence: CollectedEvidence, timestamp: str, resource_map: dict[str, str]
 ) -> list[dict[str, Any]]:
@@ -137,10 +161,7 @@ def _build_observations(
         ),
         _build_supply_chain_observation(prefix, evidence, timestamp, resource_map),
     ]
-    if evidence.ci_gate is not None:
-        observations.append(
-            build_ci_gate_observation(prefix, evidence.ci_gate, timestamp, resource_map)
-        )
+    observations.extend(_optional_observations(evidence, timestamp, resource_map))
     return observations
 
 

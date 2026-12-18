@@ -8,6 +8,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from compliance_bundle._collect_wave45 import (
+    parse_ci_coverage,
+    parse_ci_tests,
+    parse_optional_mutation_mode,
+    parse_optional_pct,
+)
 from compliance_bundle._models import (
     CiGateEvidence,
     OpenVexSummary,
@@ -18,6 +24,7 @@ from compliance_bundle._models import (
     iter_contained_glob,
     path_present,
 )
+from compliance_bundle._sarif_validate import assert_no_forbidden_sarif_keys
 from compliance_bundle._security import (
     ComplianceBundleError,
     load_json_strict,
@@ -165,9 +172,10 @@ def _require_int_field(doc: dict[str, Any], field: str, source: str) -> int:
     return raw
 
 
-def _validate_ci_gate_doc(doc: Any) -> dict[str, Any]:
+def _validate_ci_gate_doc(doc: Any, source: str) -> dict[str, Any]:
     if not isinstance(doc, dict):
         raise ComplianceBundleError("ci_gate_result.json must be a JSON object")
+    assert_no_forbidden_sarif_keys(doc, source)
     if doc.get("schema_version") != CI_GATE_SCHEMA_VERSION:
         raise ComplianceBundleError(
             f"Unsupported ci_gate_result.json schema_version: {doc.get('schema_version')!r}"
@@ -182,8 +190,8 @@ def collect_ci_gate(repo_root: Path) -> CiGateEvidence | None:
     if not path_present(repo_root / CI_GATE_REL):
         return None
     safe_file = resolve_contained_path(repo_root, CI_GATE_REL)
-    doc = _validate_ci_gate_doc(load_json_strict(repo_root, CI_GATE_REL))
     src = CI_GATE_REL.as_posix()
+    doc = _validate_ci_gate_doc(load_json_strict(repo_root, CI_GATE_REL), src)
     return CiGateEvidence(
         source_file=src,
         sha256=sha256_file(safe_file),
@@ -200,6 +208,10 @@ def collect_ci_gate(repo_root: Path) -> CiGateEvidence | None:
         exports=redact_text(str(doc.get("exports", ""))),
         verdict=redact_text(str(doc["verdict"]).strip().upper()),
         exit_code=_require_int_field(doc, "exit_code", src),
+        mutation_msi_pct=parse_optional_pct(doc.get("mutation_msi_pct"), "mutation_msi_pct", src),
+        mutation_mode=parse_optional_mutation_mode(doc.get("mutation_mode"), src),
+        coverage=parse_ci_coverage(doc.get("coverage"), src),
+        tests=parse_ci_tests(doc.get("tests"), src),
     )
 
 

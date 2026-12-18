@@ -6,7 +6,7 @@
 - **Tier QA-11X:** `enterprise` (`tierConfirmedByUser: true` en `.qa-11x.json`)
 - **Stacks:** `python` (Python 3.15 stdlib puro, `dependencies = []`) + `bash-scripts`
 - **Especificaciones EARS Activas:** [`docs/specs/features/v020-oscal-113-and-enterprise.spec.md`](docs/specs/features/v020-oscal-113-and-enterprise.spec.md) (`REQ-001`..`REQ-008`) · [`docs/specs/features/v110-multi-framework-oscal.spec.md`](docs/specs/features/v110-multi-framework-oscal.spec.md) (`REQ-001`..`REQ-006`)
-- **Rule Zero:** El 100% de linters, verificadores de tipos, pruebas unitarias, BATS/kcov, laboratorio embebido, compuerta de mutación y smoke de empaquetado Debian se ejecuta dentro de contenedores Docker efímeros no-root, fijados por `@sha256:`, sin red (`network_mode: none`) y serializados de uno en uno (`QA_MAX_CONCURRENT_CONTAINERS=1`).
+- **Rule Zero:** El 100% de linters, verificadores de tipos, pruebas unitarias, BATS/kcov, laboratorio embebido, compuerta de mutación y verificación de manifiesto de payload Launchpad.net se ejecuta dentro de contenedores Docker efímeros no-root, fijados por `@sha256:`, sin red (`network_mode: none`) y serializados de uno en uno (`QA_MAX_CONCURRENT_CONTAINERS=1`).
 
 > 🌐 **Idioma:** [🇬🇧 Read in English](TESTING.md) · **Español (Espejo 1:1)**
 
@@ -21,7 +21,7 @@
 | `make qa-bats` | `BATS-core` + `kcov` rootless (`cap_drop: [ALL]`, `no-new-privileges:true`) | `>= 95.0%` cobertura de líneas Bash (`readlink -f`, verify dir y `.tar.gz`) |
 | `make qa-lab` | Laboratorio embebido offline `tests/lab/verify_lab.py` (trimodal + mutantes) | `< 60s`, `--network none`, determinismo doble build, `0` fugas, Zero-Footprint |
 | `make qa-mutation` | Pruebas de mutación `mutmut` offline sobre `src/compliance_bundle/` en `qa-python` | `>= 80.0%` Índice de Mutación (MSI) |
-| `make build-deb` | Empaquetado local Rule Zero `dpkg-deb --build --root-owner-group` (`Architecture: all`) + `dist/SHA256SUMS` + smoke Docker offline | `sha256sum -c`, `dpkg-deb --info/--contents`, `readlink -f`, `--help` PASS |
+| `make verify-deb-payload` | Verificación stdlib puro Python 3.15 de `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` (`manual-launchpad-ppa-only`, cero `.deb` construidos) | Todos los archivos declarados existen, modos `0755`/`0644` disco/git coinciden, `0` `packaging/deb/` o `.deb` |
 | `make qa-all` | Verificación local completa (`qa-lint` + `qa-unit`) | `0` fallos |
 | `make qa-clean` | Purga cachés técnicas Nivel-1 preservando reportes e imágenes Docker | Árbol limpio |
 
@@ -47,5 +47,5 @@
 | Pruebas Unitarias Bash (`BATS-core` + `kcov` rootless) | **PASS** | `8/8` aprobadas, `100.00%` cobertura de líneas (`193/193`, `readlink -f`, `--frameworks`, `--cosign-key`/`--cosign-pub`, verify dir y `.tar.gz`) |
 | Laboratorio Embebido Offline (`make qa-lab`) | **PASS** | `0.74s` (`< 60s`), Zero-Footprint, determinismo bit a bit + mutante Cosign offline, `0` fugas |
 | Compuerta de Mutación Offline (`make qa-mutation`) | **PASS** | `87.44%` MSI (`>= 80.0%`, sin red `--network none`) |
-| Payload Debian Listo (empaquetado manual Launchpad.net) | **PASS** | Payload limpio verificado (`src/compliance_bundle/*.py` `0644`, `scripts/compliance-bundle.sh` `0755`, `0` builds `.deb` en CI) |
+| Payload Debian Listo (`make verify-deb-payload`, PPA manual Launchpad.net) | **PASS** | `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` verificado (`25` archivos, `0755`/`0644`, `0` `.deb` construidos) |
 | Gobernanza, CALM y Seguridad | **PASS** | `tier: enterprise` (`0` bloqueos), FINOS CALM `1.2` (`1.2.0`, `5` nodos / `4` relaciones / `4` controles), `0` hallazgos STIG/OWASP |

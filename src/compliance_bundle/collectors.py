@@ -13,17 +13,23 @@ from typing import Any
 from compliance_bundle._collect_calm_supply import collect_calm, collect_supply_chain
 from compliance_bundle._collect_sarif_specs import collect_sarif, collect_specs
 from compliance_bundle._collect_vex_ci import collect_ci_gate
+from compliance_bundle._collect_wave45 import collect_mutation_summary, collect_sarif_baseline
 from compliance_bundle._models import (
     AttestationEvidence,
     CalmControl,
     CalmEvidence,
     CalmNode,
     CalmRelationship,
+    CiCoverageSummary,
     CiGateEvidence,
+    CiTestsSummary,
     CollectedEvidence,
     EarsRequirement,
     FleetLockSummary,
+    MutationSummaryEvidence,
     OpenVexSummary,
+    SarifBaselineEntrySummary,
+    SarifBaselineEvidence,
     SarifEvidence,
     SarifFinding,
     SarifSuppression,
@@ -63,11 +69,16 @@ __all__ = [
     "CalmEvidence",
     "CalmNode",
     "CalmRelationship",
+    "CiCoverageSummary",
     "CiGateEvidence",
+    "CiTestsSummary",
     "CollectedEvidence",
     "EarsRequirement",
     "FleetLockSummary",
+    "MutationSummaryEvidence",
     "OpenVexSummary",
+    "SarifBaselineEntrySummary",
+    "SarifBaselineEvidence",
     "SarifEvidence",
     "SarifFinding",
     "SarifSuppression",
@@ -80,7 +91,9 @@ __all__ = [
     "collect_attestation",
     "collect_calm",
     "collect_ci_gate",
+    "collect_mutation_summary",
     "collect_sarif",
+    "collect_sarif_baseline",
     "collect_specs",
     "collect_supply_chain",
 ]
@@ -208,6 +221,7 @@ def collect_all_evidence(
     repo_root: Path,
     attestation_key: str | None = None,
     repo_name: str | None = None,
+    reference_timestamp: str | None = None,
 ) -> CollectedEvidence:
     """Collect all QA-11X evidence artifacts read-only from `repo_root`."""
     resolved_root = repo_root.resolve()
@@ -225,4 +239,8 @@ def collect_all_evidence(
         calm=collect_calm(resolved_root),
         supply_chain=collect_supply_chain(resolved_root),
         ci_gate=collect_ci_gate(resolved_root),
+        mutation_summary=collect_mutation_summary(resolved_root),
+        sarif_baseline=collect_sarif_baseline(
+            resolved_root, reference_timestamp=reference_timestamp
+        ),
     )

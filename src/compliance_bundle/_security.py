@@ -203,6 +203,14 @@ def _parse_iso_datetime(cleaned: str, raw_timestamp: str) -> datetime.datetime:
     return parsed.replace(tzinfo=datetime.UTC) if parsed.tzinfo is None else parsed
 
 
+def parse_iso_utc(raw_timestamp: str) -> datetime.datetime:
+    """Parse a non-empty ISO-8601 timestamp string into a UTC-aware datetime."""
+    cleaned = raw_timestamp.strip()
+    if not cleaned:
+        raise ComplianceBundleError("Empty ISO-8601 timestamp")
+    return _parse_iso_datetime(cleaned, raw_timestamp).astimezone(datetime.UTC)
+
+
 def normalize_timestamp(raw_timestamp: str | None) -> str:
     """Normalize an optional ISO-8601 timestamp to canonical UTC `YYYY-MM-DDTHH:MM:SSZ`."""
     cleaned = (raw_timestamp or "").strip()

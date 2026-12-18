@@ -10,6 +10,9 @@ All notable changes to **qa-11x-compliance-bundle** are documented in this file 
 ## [Unreleased]
 
 ### Added
+- **Wave 5.5 Stabilization (`v1.2.1`, `H-05`, `M-06`, `M-07`):**
+  - Migrated Debian distribution to verified Launchpad.net payloads (`packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json`, `26` verified files, `0` `.deb` builders) (`H-05`).
+  - Propagated Wave 4–5 telemetry (`_collect_wave45.py`, `100%` coverage) + `4` CALM relationships in `architecture/qa-11x-compliance-bundle.calm.json` (`QA-11X v3.23`) preserving bit-identical `v1.0.0` defaults (`99/99` Pytest `98.71%`, `qa-lab` `0.92s`, Graphify AST `920` nodes / `0` violations).
 - **Mandate #5 — Strict AI Token Economy (`QA-AI-TOKEN-ECON-01`, `src/compliance_bundle/cli.py`, `tests/lab/verify_lab.py`, `tests/test_provenance_archive_cli.unit.py`):**
   - Switched CLI `--json` stdout to compact minified, ANSI-free output (`PASS <= 2 KB`) with bounded `errors` truncation (`--limit` default `20`, `--full` opt-in, `truncated: true`, `remaining: N`, `FAIL <= 8 KB`) while keeping on-disk bundle/archive files `100%` bit-identical (`v1.0.0` determinism).
   - Added automated offline `QA-AI-TOKEN-ECON-01` assertions (`PASS <= 2 KB`, massive `FAIL <= 8 KB`, `0` ANSI, `llms.txt <= 4 KB`, `AGENTS.md <= 8 KB`) to `tests/lab/verify_lab.py`.

@@ -79,7 +79,7 @@ do_not_mutate = [
   "src/compliance_bundle/_models.py",
   "src/compliance_bundle/report.py",
 ]
-also_copy = [".qa-11x.json", "architecture", "packaging", "schemas", "README.md", "README.es.md"]
+also_copy = [".qa-11x.json", "LICENSE", "architecture", "packaging", "schemas", "scripts", "README.md", "README.es.md"]
 pytest_add_cli_args = ["-x", "--ignore=tests/lab"]
 pytest_add_cli_args_test_selection = ["tests/"]
 

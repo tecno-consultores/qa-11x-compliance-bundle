@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from compliance_bundle._security import resolve_contained_path
+from compliance_bundle._security import parse_iso_utc, resolve_contained_path
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,32 @@ class AttestationEvidence:
 
 
 @dataclass(frozen=True)
+class CiCoverageSummary:
+    """Optional Wave 4-5 coverage metrics from `ci_gate_result.json`."""
+
+    format: str
+    source: str
+    line_pct: float
+    branch_pct: float | None
+    lines_covered: int
+    lines_valid: int
+    branches_covered: int
+    branches_valid: int
+
+
+@dataclass(frozen=True)
+class CiTestsSummary:
+    """Optional Wave 4-5 test totals from `ci_gate_result.json`."""
+
+    source: str
+    total: int
+    passed: int
+    failed: int
+    errors: int
+    skipped: int
+
+
+@dataclass(frozen=True)
 class CiGateEvidence:
     """Read-only snapshot of `.agents/artifacts/ci_gate_result.json` (`1.0.0`)."""
 
@@ -62,6 +88,58 @@ class CiGateEvidence:
     exports: str
     verdict: str
     exit_code: int
+    mutation_msi_pct: float | None = None
+    mutation_mode: str | None = None
+    coverage: CiCoverageSummary | None = None
+    tests: CiTestsSummary | None = None
+
+
+@dataclass(frozen=True)
+class MutationSummaryEvidence:
+    """Read-only snapshot of optional `.agents/.cache/mutation_summary.json` (`1.0`)."""
+
+    source_file: str
+    sha256: str
+    schema_version: str
+    mutation_mode: str
+    mutation_msi_pct: float | None
+    min_msi_pct: int
+    status: str
+    generated_at_utc: str
+    scope_files_count: int
+    mutator: str | None = None
+
+
+@dataclass(frozen=True)
+class SarifBaselineEntrySummary:
+    """Metadata-only summary of one `.agents/sarif-baseline.json` entry (zero source code)."""
+
+    fingerprint: str
+    rule_id: str
+    severity: str
+    created_at: str
+    expires_at: str
+
+
+@dataclass(frozen=True)
+class SarifBaselineEvidence:
+    """Read-only snapshot of optional `.agents/sarif-baseline.json` (`1.0`)."""
+
+    source_file: str
+    sha256: str
+    schema_version: str
+    entry_count: int
+    active_count: int
+    expired_count: int
+    entries: tuple[SarifBaselineEntrySummary, ...] = ()
+
+    def status_counts_at(self, reference_timestamp: str) -> tuple[int, int]:
+        """Return deterministic `(active_count, expired_count)` at `reference_timestamp`."""
+        if not self.entries:
+            return (self.active_count, self.expired_count)
+        ref_dt = parse_iso_utc(reference_timestamp)
+        expired = sum(1 for item in self.entries if ref_dt > parse_iso_utc(item.expires_at))
+        return (len(self.entries) - expired, expired)
 
 
 @dataclass(frozen=True)
@@ -138,6 +216,7 @@ class CalmRelationship:
     source: str
     destination: str
     protocol: str
+    relationship_type: str = "connects"
 
 
 @dataclass(frozen=True)
@@ -248,20 +327,28 @@ class CollectedEvidence:
     calm: CalmEvidence
     supply_chain: SupplyChainEvidence
     ci_gate: CiGateEvidence | None = None
+    mutation_summary: MutationSummaryEvidence | None = None
+    sarif_baseline: SarifBaselineEvidence | None = None
 
     def all_source_digests(self) -> tuple[SourceDigest, ...]:
         """Return deduplicated input evidence digests sorted by relative path."""
         return _collect_all_source_digests(self)
 
 
-def _collect_all_source_digests(evidence: CollectedEvidence) -> tuple[SourceDigest, ...]:
-    raw: list[SourceDigest] = []
+def _optional_artifact_digests(evidence: CollectedEvidence) -> list[SourceDigest]:
+    digests: list[SourceDigest] = []
     if evidence.attestation is not None:
-        raw.append(
+        digests.append(
             SourceDigest(evidence.attestation.source_file, evidence.attestation.source_sha256)
         )
-    if evidence.ci_gate is not None:
-        raw.append(SourceDigest(evidence.ci_gate.source_file, evidence.ci_gate.sha256))
+    for item in (evidence.ci_gate, evidence.mutation_summary, evidence.sarif_baseline):
+        if item is not None:
+            digests.append(SourceDigest(item.source_file, item.sha256))
+    return digests
+
+
+def _collect_all_source_digests(evidence: CollectedEvidence) -> tuple[SourceDigest, ...]:
+    raw = _optional_artifact_digests(evidence)
     raw.extend(evidence.sarif.source_files)
     raw.extend(evidence.specs.source_files)
     raw.extend(evidence.calm.source_files)

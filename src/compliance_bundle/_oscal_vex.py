@@ -8,7 +8,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from compliance_bundle._models import CiGateEvidence, CollectedEvidence, SarifFinding, VexStatement
+from compliance_bundle._models import (
+    CiGateEvidence,
+    CollectedEvidence,
+    MutationSummaryEvidence,
+    SarifBaselineEvidence,
+    SarifFinding,
+    VexStatement,
+)
 from compliance_bundle._security import deterministic_uuid, sha256_bytes
 from compliance_bundle.control_catalog import DEFAULT_FRAMEWORKS, is_default_frameworks
 
@@ -82,6 +89,43 @@ def make_relevant_evidence(
     return links
 
 
+def _ci_gate_coverage_props(ci_gate: CiGateEvidence) -> list[dict[str, str]]:
+    if ci_gate.coverage is None:
+        return []
+    cov = ci_gate.coverage
+    props = [
+        {"name": "coverage-format", "value": cov.format},
+        {"name": "coverage-line-pct", "value": f"{cov.line_pct:.2f}"},
+    ]
+    if cov.branch_pct is not None:
+        props.append({"name": "coverage-branch-pct", "value": f"{cov.branch_pct:.2f}"})
+    return props
+
+
+def _ci_gate_tests_props(ci_gate: CiGateEvidence) -> list[dict[str, str]]:
+    if ci_gate.tests is None:
+        return []
+    tst = ci_gate.tests
+    return [
+        {"name": "tests-total", "value": str(tst.total)},
+        {"name": "tests-passed", "value": str(tst.passed)},
+        {"name": "tests-failed", "value": str(tst.failed)},
+        {"name": "tests-errors", "value": str(tst.errors)},
+        {"name": "tests-skipped", "value": str(tst.skipped)},
+    ]
+
+
+def _ci_gate_wave45_props(ci_gate: CiGateEvidence) -> list[dict[str, str]]:
+    props: list[dict[str, str]] = []
+    if ci_gate.mutation_mode is not None:
+        props.append({"name": "mutation-mode", "value": ci_gate.mutation_mode})
+    if ci_gate.mutation_msi_pct is not None:
+        props.append({"name": "mutation-msi-pct", "value": f"{ci_gate.mutation_msi_pct:.2f}"})
+    props.extend(_ci_gate_coverage_props(ci_gate))
+    props.extend(_ci_gate_tests_props(ci_gate))
+    return props
+
+
 def build_ci_gate_observation(
     prefix: str,
     ci_gate: CiGateEvidence,
@@ -109,9 +153,85 @@ def build_ci_gate_observation(
             {"name": "blast-plan-tier", "value": ci_gate.blast_plan_tier},
             {"name": "skipped-gates", "value": str(ci_gate.skipped_gates)},
             {"name": "graph-status", "value": ci_gate.graph},
+            *_ci_gate_wave45_props(ci_gate),
         ],
     }
     relevant = make_relevant_evidence((ci_gate.source_file,), resource_map)
+    if relevant:
+        obs["relevant-evidence"] = relevant
+    return obs
+
+
+def _mutation_summary_props(summary: MutationSummaryEvidence) -> list[dict[str, str]]:
+    props: list[dict[str, str]] = [
+        {"name": "schema-version", "value": summary.schema_version},
+        {"name": "mutation-mode", "value": summary.mutation_mode},
+        {"name": "mutation-status", "value": summary.status},
+        {"name": "mutation-min-msi-pct", "value": str(summary.min_msi_pct)},
+        {"name": "mutation-scope-files", "value": str(summary.scope_files_count)},
+    ]
+    if summary.mutation_msi_pct is not None:
+        props.append({"name": "mutation-msi-pct", "value": f"{summary.mutation_msi_pct:.2f}"})
+    if summary.mutator is not None:
+        props.append({"name": "mutator", "value": summary.mutator})
+    return props
+
+
+def build_mutation_summary_observation(
+    prefix: str,
+    summary: MutationSummaryEvidence,
+    timestamp: str,
+    resource_map: dict[str, str],
+) -> dict[str, Any]:
+    """Build structured OSCAL 1.1.3 observation for `.agents/.cache/mutation_summary.json`."""
+    msi_label = (
+        f"{summary.mutation_msi_pct:.2f}%" if summary.mutation_msi_pct is not None else "N/A"
+    )
+    desc = (
+        f"AST mutation summary status={summary.status} (mode={summary.mutation_mode}, "
+        f"msi={msi_label}, min_msi={summary.min_msi_pct}%, "
+        f"scope_files={summary.scope_files_count})."
+    )
+    obs: dict[str, Any] = {
+        "uuid": deterministic_uuid(f"{prefix}:obs:AST Mutation Summary"),
+        "title": "AST Mutation Testing Summary (mutation_summary.json)",
+        "description": desc,
+        "methods": ["EXAMINE", "TEST"],
+        "collected": timestamp,
+        "props": _mutation_summary_props(summary),
+    }
+    relevant = make_relevant_evidence((summary.source_file,), resource_map)
+    if relevant:
+        obs["relevant-evidence"] = relevant
+    return obs
+
+
+def build_sarif_baseline_observation(
+    prefix: str,
+    baseline: SarifBaselineEvidence,
+    timestamp: str,
+    resource_map: dict[str, str],
+) -> dict[str, Any]:
+    """Build structured OSCAL 1.1.3 observation for `.agents/sarif-baseline.json`."""
+    active_count, expired_count = baseline.status_counts_at(timestamp)
+    desc = (
+        f"SARIF baseline schema={baseline.schema_version} "
+        f"(entries={baseline.entry_count}, active={active_count}, expired={expired_count})."
+    )
+    obs: dict[str, Any] = {
+        "uuid": deterministic_uuid(f"{prefix}:obs:SARIF Baseline Inventory"),
+        "title": "SARIF Baseline Inventory (sarif-baseline.json)",
+        "description": desc,
+        "methods": ["EXAMINE"],
+        "collected": timestamp,
+        "props": [
+            {"name": "schema-version", "value": baseline.schema_version},
+            {"name": "baseline-entries", "value": str(baseline.entry_count)},
+            {"name": "baseline-active", "value": str(active_count)},
+            {"name": "baseline-expired", "value": str(expired_count)},
+        ],
+    }
+    relevant = make_relevant_evidence((baseline.source_file,), resource_map)
     if relevant:
         obs["relevant-evidence"] = relevant
     return obs

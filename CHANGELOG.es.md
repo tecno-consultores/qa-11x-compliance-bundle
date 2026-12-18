@@ -10,6 +10,9 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 ## [Unreleased]
 
 ### Añadido
+- **Estabilización Ola 5.5 (`v1.2.1`, `H-05`, `M-06`, `M-07`):**
+  - Migrada la distribución Debian a payloads verificados para Launchpad.net (`packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json`, `26` archivos verificados, `0` constructores `.deb`) (`H-05`).
+  - Propagada telemetría de Olas 4–5 (`_collect_wave45.py`, `100%` cobertura) + `4` relaciones CALM en `architecture/qa-11x-compliance-bundle.calm.json` (`QA-11X v3.23`) preservando determinismo bit a bit `v1.0.0` (`99/99` Pytest `98.71%`, `qa-lab` `0.92s`, Graphify AST `920` nodos / `0` violaciones).
 - **Mandato #5 — Economía Estricta de Tokens para Agentes IA (`QA-AI-TOKEN-ECON-01`, `src/compliance_bundle/cli.py`, `tests/lab/verify_lab.py`, `tests/test_provenance_archive_cli.unit.py`):**
   - Migrada la salida CLI `--json` a JSON compacto minificado libre de ANSI (`PASS <= 2 KB`) con truncamiento acotado de `errors` (`--limit` por defecto `20`, opt-in `--full`, `truncated: true`, `remaining: N`, `FAIL <= 8 KB`) preservando `100%` idénticos bit a bit los archivos/tarballs en disco (`v1.0.0`).
   - Añadidas aserciones offline `QA-AI-TOKEN-ECON-01` (`PASS <= 2 KB`, `FAIL` masivo `<= 8 KB`, `0` ANSI, `llms.txt <= 4 KB`, `AGENTS.md <= 8 KB`) en `tests/lab/verify_lab.py`.

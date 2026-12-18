@@ -59,10 +59,42 @@ def _parse_calm_nodes(raw_nodes: Any) -> list[CalmNode]:
     ]
 
 
+_CALM_MULTI_NODE_KEYS: tuple[tuple[str, str], ...] = (
+    ("interacts", "actor"),
+    ("deployed-in", "container"),
+    ("composed-of", "container"),
+)
+
+
+def _str_field(mapping: dict[str, Any], key: str) -> str:
+    raw = mapping.get(key)
+    return raw.strip() if isinstance(raw, str) else ""
+
+
+def _join_calm_nodes(raw_nodes: Any) -> str:
+    nodes = [node.strip() for node in as_list(raw_nodes) if isinstance(node, str) and node.strip()]
+    return ",".join(nodes)
+
+
+def _extract_connects_endpoints(block: dict[str, Any]) -> tuple[str, str, str]:
+    src = _str_field(as_dict(block.get("source")), "node")
+    dst = _str_field(as_dict(block.get("destination")), "node")
+    return ("connects", src, dst)
+
+
+def _extract_calm_endpoints(rel_type: dict[str, Any]) -> tuple[str, str, str]:
+    connects = rel_type.get("connects")
+    if isinstance(connects, dict):
+        return _extract_connects_endpoints(connects)
+    for kind, source_key in _CALM_MULTI_NODE_KEYS:
+        block = rel_type.get(kind)
+        if isinstance(block, dict):
+            return (kind, _str_field(block, source_key), _join_calm_nodes(block.get("nodes")))
+    return ("unknown", "", "")
+
+
 def _parse_calm_relationship_item(item: dict[str, Any]) -> CalmRelationship:
-    connects = as_dict(as_dict(item.get("relationship-type")).get("connects"))
-    src = str(as_dict(connects.get("source")).get("node", ""))
-    dst = str(as_dict(connects.get("destination")).get("node", ""))
+    rel_kind, src, dst = _extract_calm_endpoints(as_dict(item.get("relationship-type")))
     meta = as_dict(item.get("metadata"))
     protocol = first_text(item.get("protocol"), meta.get("protocol"), "unspecified")
     return CalmRelationship(
@@ -70,6 +102,7 @@ def _parse_calm_relationship_item(item: dict[str, Any]) -> CalmRelationship:
         source=src,
         destination=dst,
         protocol=protocol,
+        relationship_type=rel_kind,
     )
 
 

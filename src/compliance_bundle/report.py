@@ -43,6 +43,8 @@ _LABELS: dict[str, dict[str, str]] = {
         "sbom": "CycloneDX SBOMs",
         "openvex": "VEX / OpenVEX Statements",
         "fleet": "Fleet Lock Images",
+        "mutation_summary": "AST Mutation Summary",
+        "sarif_baseline": "SARIF Baseline",
         "findings_heading": "Security Control Findings (DISA STIG V6R5 / OWASP ASVS 5.0)",
         "no_findings": "No active non-suppressed SARIF findings detected.",
         "trace_heading": "Requirement Traceability Summary",
@@ -76,6 +78,8 @@ _LABELS: dict[str, dict[str, str]] = {
         "sbom": "SBOMs CycloneDX",
         "openvex": "Declaraciones VEX / OpenVEX",
         "fleet": "Imágenes Fleet Lock",
+        "mutation_summary": "Resumen de Mutación AST",
+        "sarif_baseline": "Línea Base SARIF",
         "findings_heading": "Hallazgos de Controles de Seguridad (DISA STIG V6R5 / OWASP ASVS 5.0)",
         "no_findings": "No se detectaron hallazgos SARIF activos sin supresión.",
         "trace_heading": "Resumen de Trazabilidad de Requisitos",
@@ -124,12 +128,21 @@ def _has_blocking_sarif(evidence: CollectedEvidence) -> bool:
     )
 
 
+def _attestation_blocked_signal(evidence: CollectedEvidence) -> bool:
+    return evidence.attestation is not None and _attestation_is_blocked(evidence.attestation)
+
+
+def _mutation_is_failed(evidence: CollectedEvidence) -> bool:
+    return evidence.mutation_summary is not None and evidence.mutation_summary.status == "FAILED"
+
+
 def _has_blocking_signals(evidence: CollectedEvidence) -> bool:
-    if evidence.attestation is not None and _attestation_is_blocked(evidence.attestation):
-        return True
-    if _ci_gate_is_blocked(evidence.ci_gate):
-        return True
-    return _has_blocking_sarif(evidence)
+    return (
+        _attestation_blocked_signal(evidence)
+        or _ci_gate_is_blocked(evidence.ci_gate)
+        or _mutation_is_failed(evidence)
+        or _has_blocking_sarif(evidence)
+    )
 
 
 def _has_affected_openvex_counts(evidence: CollectedEvidence) -> bool:
@@ -166,12 +179,22 @@ def _ci_gate_is_skipped(ci_gate: CiGateEvidence | None) -> bool:
     return ci_gate is not None and ci_gate.verdict == "SKIPPED"
 
 
+def _has_expired_baseline(evidence: CollectedEvidence) -> bool:
+    return evidence.sarif_baseline is not None and evidence.sarif_baseline.expired_count > 0
+
+
+def _has_governance_warnings(evidence: CollectedEvidence) -> bool:
+    return (
+        _has_medium_findings(evidence)
+        or _has_draft_specs(evidence)
+        or _has_expired_baseline(evidence)
+    )
+
+
 def _has_conditional_signals(evidence: CollectedEvidence) -> bool:
     if evidence.attestation is None or _ci_gate_is_skipped(evidence.ci_gate):
         return True
-    if _has_medium_findings(evidence) or _has_draft_specs(evidence):
-        return True
-    return _has_supply_chain_warnings(evidence)
+    return _has_governance_warnings(evidence) or _has_supply_chain_warnings(evidence)
 
 
 def compute_overall_verdict(evidence: CollectedEvidence) -> str:
@@ -189,10 +212,38 @@ def _format_attestation_summary(att: AttestationEvidence | None, missing_label: 
     return f"{att.verdict} (gate={att.release_gate_decision}, hmac={att.hmac_status})"
 
 
+def _format_ci_coverage_detail(ci_gate: CiGateEvidence) -> str | None:
+    if ci_gate.coverage is None:
+        return None
+    cov = ci_gate.coverage
+    if cov.branch_pct is not None:
+        return f"line_cov={cov.line_pct:.2f}%, branch_cov={cov.branch_pct:.2f}%"
+    return f"line_cov={cov.line_pct:.2f}%"
+
+
+def _ci_gate_extra_details(ci_gate: CiGateEvidence) -> list[str]:
+    extras: list[str] = []
+    cov_text = _format_ci_coverage_detail(ci_gate)
+    if cov_text is not None:
+        extras.append(cov_text)
+    if ci_gate.tests is not None:
+        extras.append(f"tests={ci_gate.tests.passed}/{ci_gate.tests.total}")
+    if ci_gate.mutation_msi_pct is not None:
+        extras.append(f"msi={ci_gate.mutation_msi_pct:.2f}%")
+    if ci_gate.mutation_mode is not None:
+        extras.append(f"mutation_mode={ci_gate.mutation_mode}")
+    return extras
+
+
 def _format_ci_gate_summary(ci_gate: CiGateEvidence | None, missing_label: str) -> str:
     if ci_gate is None:
         return missing_label
-    return f"{ci_gate.verdict} (provider={ci_gate.provider}, tier={ci_gate.tier})"
+    details = [
+        f"provider={ci_gate.provider}",
+        f"tier={ci_gate.tier}",
+        *_ci_gate_extra_details(ci_gate),
+    ]
+    return f"{ci_gate.verdict} ({', '.join(details)})"
 
 
 def _format_supply_chain_text(evidence: CollectedEvidence) -> tuple[str, str]:
@@ -206,7 +257,29 @@ def _format_supply_chain_text(evidence: CollectedEvidence) -> tuple[str, str]:
     return (vex_text, fleet_text)
 
 
-def _format_inventory_lines(evidence: CollectedEvidence, labels: dict[str, str]) -> list[str]:
+def _format_wave45_inventory_lines(
+    evidence: CollectedEvidence, labels: dict[str, str], timestamp: str
+) -> list[str]:
+    rows: list[str] = []
+    if evidence.mutation_summary is not None:
+        ms = evidence.mutation_summary
+        msi = f"{ms.mutation_msi_pct:.2f}%" if ms.mutation_msi_pct is not None else "N/A"
+        rows.append(
+            f"| {labels['mutation_summary']} | {ms.status} (mode={ms.mutation_mode}, msi={msi}) |"
+        )
+    if evidence.sarif_baseline is not None:
+        bl = evidence.sarif_baseline
+        active_count, expired_count = bl.status_counts_at(timestamp)
+        rows.append(
+            f"| {labels['sarif_baseline']} | "
+            f"{bl.entry_count} (active={active_count}, expired={expired_count}) |"
+        )
+    return rows
+
+
+def _format_inventory_lines(
+    evidence: CollectedEvidence, labels: dict[str, str], timestamp: str
+) -> list[str]:
     active_count = sum(1 for item in evidence.sarif.findings if not item.is_suppressed)
     suppressed_count = len(evidence.sarif.findings) - active_count
     att_text = _format_attestation_summary(evidence.attestation, labels["not_present"])
@@ -228,6 +301,7 @@ def _format_inventory_lines(evidence: CollectedEvidence, labels: dict[str, str])
         f"| {labels['sbom']} | {len(evidence.supply_chain.sboms)} |",
         f"| {labels['openvex']} | {vex_text} |",
         f"| {labels['fleet']} | {fleet_text} |",
+        *_format_wave45_inventory_lines(evidence, labels, timestamp),
     ]
 
 
@@ -327,7 +401,7 @@ def render_executive_report(context: ReportContext) -> str:
         "",
         f"## {labels['inventory_heading']}",
         "",
-        *_format_inventory_lines(ev, labels),
+        *_format_inventory_lines(ev, labels, context.timestamp),
         "",
         *_format_frameworks_section(context, labels),
         f"## {labels['findings_heading']}",

@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import io
 import json
+import stat
 import tarfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -19,7 +21,7 @@ from bundle_fixtures import (
     create_nominal_repo,
 )
 from compliance_bundle import __version__, _verify_archive
-from compliance_bundle._security import ComplianceBundleError, sha256_file
+from compliance_bundle._security import ComplianceBundleError, parse_json_strict, sha256_file
 from compliance_bundle.archive import create_deterministic_archive
 from compliance_bundle.cli import BuildOptions, build_bundle, inspect_bundle, main
 from compliance_bundle.collectors import collect_all_evidence
@@ -373,8 +375,25 @@ def test_verify_bundle_rejects_corrupt_manifest_provenance_and_privacy_leak(
     assert "missing from bundle-manifest.json" in bad_errs
 
 
+def _validate_deb_payload_entry(entry: dict[str, Any]) -> str:
+    src_rel = str(entry["source"])
+    dest = str(entry["destination"])
+    mode = str(entry["mode"])
+    assert not src_rel.startswith("/")
+    assert ".." not in Path(src_rel).parts
+    assert dest.startswith("/")
+    assert mode in {"0755", "0644"}
+    raw_path = REPO_ROOT / src_rel
+    assert not raw_path.is_symlink()
+    src_path = raw_path.resolve()
+    assert src_path.is_relative_to(REPO_ROOT.resolve())
+    assert src_path.is_file()
+    assert bool(src_path.stat().st_mode & stat.S_IXUSR) == (mode == "0755")
+    return src_rel
+
+
 def test_archive_rejects_missing_dir_or_inside_destination_and_deb_control(tmp_path: Path) -> None:
-    # REQ-007: validate Debian packaging control template alongside archive bounds
+    # REQ-007: validate Launchpad manual deb payload manifest alongside archive bounds
     with pytest.raises(ComplianceBundleError, match="does not exist"):
         create_deterministic_archive(tmp_path / "missing", tmp_path / "out.tar.gz")
 
@@ -384,9 +403,28 @@ def test_archive_rejects_missing_dir_or_inside_destination_and_deb_control(tmp_p
     with pytest.raises(ComplianceBundleError, match="outside the bundle"):
         create_deterministic_archive(bundle, bundle / "inside.tar.gz")
 
-    control_text = (REPO_ROOT / "packaging/deb/control.in").read_text(encoding="utf-8")
-    assert "Architecture: all" in control_text
-    assert "Recommends: docker.io | docker-ce-cli" in control_text
+    assert not (REPO_ROOT / "packaging/deb").exists()
+    manifest_path = REPO_ROOT / "packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json"
+    manifest = parse_json_strict(manifest_path.read_text(encoding="utf-8"), manifest_path.name)
+    assert isinstance(manifest, dict)
+    assert manifest["policy"] == "manual-launchpad-ppa-only"
+    assert manifest["package"] == "qa-11x-compliance-bundle"
+    assert manifest["architecture"] == "all"
+    assert "docker.io | docker-ce-cli" in manifest["recommends"]
+    assert isinstance(manifest["depends"], list)
+    assert isinstance(manifest["conflicts"], list)
+    declared = {_validate_deb_payload_entry(entry) for entry in manifest["files"]}
+    assert "scripts/compliance-bundle.sh" in declared
+    assert "LICENSE" in declared
+    py_sources = {
+        p.relative_to(REPO_ROOT).as_posix()
+        for p in (REPO_ROOT / "src/compliance_bundle").glob("*.py")
+    }
+    schema_sources = {
+        p.relative_to(REPO_ROOT).as_posix() for p in (REPO_ROOT / "schemas").glob("*.json")
+    }
+    assert py_sources.issubset(declared)
+    assert schema_sources.issubset(declared)
 
 
 def test_cli_build_verify_inspect_and_error_paths(
