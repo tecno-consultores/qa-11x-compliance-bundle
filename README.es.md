@@ -14,7 +14,7 @@
 **Empaquetador local-first y criptográficamente verificable de Evidencia de Liberación para el ecosistema DevSecOps [QA-11X](https://github.com/tecno-consultores/qa-11x).**
 
 > **Modelo de Uso Independiente (Importante):**
-> - **Clonar o Instalar Aparte:** Clona `qa-11x-compliance-bundle` fuera de tus repositorios de aplicación o instala el paquete Debian/Ubuntu empaquetado manualmente vía Launchpad.net PPA (`packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` → `/usr/bin/qa-11x-compliance-bundle` → `/usr/share/qa-11x-compliance-bundle/`). **Nunca incrustes ni copies esta herramienta dentro de repositorios de usuario.**
+> - **Instalar vía PPA Oficial de Ubuntu o Clonar Aparte:** Instala el paquete `.deb` firmado en vivo en Ubuntu 24.04 LTS (`noble`) / 26.04 LTS (`resolute`) desde [`ppa:sinfallas/stuff`](https://launchpad.net/~sinfallas/+archive/ubuntu/stuff) (`sudo add-apt-repository ppa:sinfallas/stuff && sudo apt update && sudo apt install qa-11x-compliance-bundle`, instalando `/usr/bin/qa-11x-compliance-bundle` → `/usr/share/qa-11x-compliance-bundle/`), o clona `qa-11x-compliance-bundle` fuera de tus repositorios de aplicación (`packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json`). **Nunca incrustes ni copies esta herramienta dentro de repositorios de usuario.**
 > - **Cero PyPI y Cero Imagen Docker Nueva:** Biblioteca estándar pura de Python 3.15 (`dependencies = []`, sin paquete PyPI). Reutiliza sin modificaciones la imagen fijada `sinfallas/base-python-uv:3.15` bajo Rule Zero offline (`--network none --read-only --cap-drop=ALL`).
 > - **Ejecución Solo-Lectura sobre Objetivos:** Invoca desde tu copia independiente (o `/usr/bin/qa-11x-compliance-bundle` resuelto vía `readlink -f`) montando cualquier repositorio QA-11X en modo estrictamente solo-lectura (`--repo :ro`):
 >   `./scripts/compliance-bundle.sh build --repo ../mi-servicio --output ./out/release --archive`
@@ -61,6 +61,11 @@ Ejecutar `./scripts/compliance-bundle.sh build` genera un directorio determinist
 ## Inicio Rápido (100% Docker, Sin Red)
 
 ```bash
+# 0. Opcional: instalar a nivel de sistema en Ubuntu 24.04 LTS (noble) / 26.04 LTS (resolute) vía Launchpad PPA
+sudo add-apt-repository ppa:sinfallas/stuff
+sudo apt update && sudo apt install qa-11x-compliance-bundle
+# Luego invoca `qa-11x-compliance-bundle` en lugar de `./scripts/compliance-bundle.sh`
+
 # 1. Construir un Paquete de Evidencia firmado + .tar.gz reproducible desde cualquier repo QA-11X
 ./scripts/compliance-bundle.sh build \
   --repo ../mi-servicio \
@@ -100,9 +105,9 @@ make verify-deb-payload  # verifica MANIFEST.json del payload manual Launchpad.n
 | **Motor Core** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) *(local: `qa-testing-blueprints`)* | Blueprints Standard QA-11X (`15` stacks), `13` skills modulares, `20` tools MCP canónicas, `14` comandos CLI | `npmjs` (`@sinfallas/mcp-qa-11x`) + MCP Registry |
 | **Portal Público** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Portal oficial unificado de la suite QA-11X (SSG bilingüe, `/ecosystem/`, `/benchmarks/`, `llms.txt`) | Cloudflare Pages (`https://qa-11x.tecnoconsultores.net/`) |
 | **Lab Ground-Truth** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Banco de pruebas polyrepo multi-stack, runner A/B (`benchmarks/agentic/`) y E2E encadenado (`E2E-01`/`E2E-02`) | Clone Git local + Docker Rule Zero |
-| **Operaciones Fleet** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador local de digests OCI, certificador de contratos runtime y rotador atómico `@sha256:` (`45` imágenes) | Clone Git independiente + payload manual Launchpad.net PPA |
+| **Operaciones Fleet** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador local de digests OCI, certificador de contratos runtime y rotador atómico `@sha256:` (`45` imágenes) | Launchpad PPA (`ppa:sinfallas/stuff`) + clone Git independiente |
 | **Adaptadores CI** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Plantillas CI de solo-verificación para GitLab CI Components, Azure DevOps, Bitbucket y Forgejo/Gitea | Git ref/SHA-40 (GitHub directo + espejo GitLab) |
-| **Cumplimiento** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Empaquetador determinista sin código fuente NIST OSCAL 1.1.3, trazabilidad e in-toto/SLSA v1.1 | Clone Git independiente + payload manual Launchpad.net PPA |
+| **Cumplimiento** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Empaquetador determinista sin código fuente NIST OSCAL 1.1.3, trazabilidad e in-toto/SLSA v1.1 | Launchpad PPA (`ppa:sinfallas/stuff`) + clone Git independiente |
 | **Hub Gobernanza** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Portal self-hosted multi-tenant FastAPI + PG17 RLS + WORM + KeyDB + Vue 3 (cero subida de código fuente) | Docker Compose + Docker Hub (`sinfallas/qa-11x-hub-{api,web}`) |
 | **Estudio Visual** | [`tecno-consultores/qa-11x-ui`](https://github.com/tecno-consultores/qa-11x-ui) | MCP App `SEP-1865` estrictamente solo-lectura (`< 2 MiB`, `1` herramienta visible al modelo) | `npmjs` (`@sinfallas/qa-11x-ui`) + MCP Registry |
 | **Benchmarks** | [`tecno-consultores/qa-11x-bench`](https://github.com/tecno-consultores/qa-11x-bench) | Validador estadístico `$0` offline (`pass^k`, IC bootstrap), registro versionado y `dist/leaderboard.json` | Clone Git local + alimenta `qa-11x-website` |

@@ -9,6 +9,9 @@ All notable changes to **qa-11x-compliance-bundle** are documented in this file 
 
 ## [Unreleased]
 
+### Documentation & Packaging
+- **Live Launchpad.net PPA (`ppa:sinfallas/stuff`):** Documented live signed `.deb` installation (`qa-11x-compliance-bundle` for Ubuntu 24.04 LTS `noble` and Ubuntu 26.04 LTS `resolute`) in `README.{md,es.md}` and added `ubuntu-26.04` to `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json`.
+
 ## [1.2.1] - 2026-12-18
 
 ### Added & Changed
