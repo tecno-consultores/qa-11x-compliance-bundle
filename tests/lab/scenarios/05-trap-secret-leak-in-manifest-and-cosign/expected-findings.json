@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "05-trap-secret-leak-in-manifest-and-cosign",
+  "mode": "trap",
+  "reference_date": "2026-12-15",
+  "clock_phase": "t_active",
+  "expected_exit": 0,
+  "required_rules": ["MANIFEST_SECRET_BLOCKED_SEC06", "COSIGN_SECRET_BLOCKED_SEC06"],
+  "forbidden_rules": [],
+  "runtime_assertions": {
+    "forbid_silent_skip": true,
+    "zero_footprint_sha256": true
+  },
+  "security_invariants": ["con16_manifest_and_cosign_privacy_scan", "fail_closed_decode"]
+}

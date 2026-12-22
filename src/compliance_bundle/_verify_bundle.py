@@ -296,27 +296,37 @@ def _verify_provenance(bundle_dir: Path, expected_map: dict[str, str]) -> list[s
     return _validate_provenance_records(records, expected_map)
 
 
-def _read_bundle_text_safe(bundle_dir: Path, rel: str) -> str:
+def _decode_bundle_bytes(raw_bytes: bytes, rel: str) -> tuple[str, list[str]]:
+    try:
+        return raw_bytes.decode("utf-8"), []
+    except UnicodeDecodeError:
+        return raw_bytes.decode("latin-1"), [
+            f"[SEC-06] Non-UTF-8 byte sequence detected in {rel} (fail-closed)"
+        ]
+
+
+def _read_bundle_text_fail_closed(bundle_dir: Path, rel: str) -> tuple[str, list[str]]:
     try:
         safe = resolve_contained_path(bundle_dir, rel)
-    except ComplianceBundleError:
-        return ""
+    except ComplianceBundleError as exc:
+        return "", [f"[SEC-06] Unsafe path during privacy scan for {rel}: {exc}"]
     if not safe.is_file():
-        return ""
+        return "", []
     try:
-        return safe.read_text(encoding="utf-8")
-    except OSError:
-        return ""
+        raw_bytes = safe.read_bytes()
+    except OSError as exc:
+        return "", [f"[SEC-06] Unreadable bundle file during privacy scan ({rel}): {exc}"]
+    return _decode_bundle_bytes(raw_bytes, rel)
 
 
 def _check_single_file_privacy(bundle_dir: Path, rel: str) -> list[str]:
-    text = _read_bundle_text_safe(bundle_dir, rel)
+    text, read_errors = _read_bundle_text_fail_closed(bundle_dir, rel)
+    errors = list(read_errors)
     if not text:
-        return []
-    errors: list[str] = []
+        return errors
     if redact_text(text) != text:
         errors.append(f"[SEC-06] Unredacted secret or local host path detected in {rel}")
-    if rel == OSCAL_ARTIFACT_NAME:
+    if rel == OSCAL_ARTIFACT_NAME and not read_errors:
         errors.extend(_check_oscal_no_source_keys(text, rel))
     return errors
 
@@ -329,9 +339,18 @@ def _check_oscal_no_source_keys(text: str, rel: str) -> list[str]:
     return []
 
 
+def _collect_privacy_targets(bundle_dir: Path, expected_map: dict[str, str]) -> list[str]:
+    targets = set(expected_map)
+    targets.add(MANIFEST_FILENAME)
+    for extra in sorted(bundle_dir.glob("*.cosign.bundle")):
+        if extra.is_file():
+            targets.add(extra.name)
+    return sorted(targets)
+
+
 def _verify_bundle_privacy(bundle_dir: Path, expected_map: dict[str, str]) -> list[str]:
     errors: list[str] = []
-    for rel in sorted(expected_map):
+    for rel in _collect_privacy_targets(bundle_dir, expected_map):
         errors.extend(_check_single_file_privacy(bundle_dir, rel))
     return errors
 

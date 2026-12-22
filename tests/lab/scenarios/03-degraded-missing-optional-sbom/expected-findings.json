@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "03-degraded-missing-optional-sbom",
+  "mode": "degraded",
+  "reference_date": "2026-12-15",
+  "clock_phase": "t_active",
+  "expected_exit": 0,
+  "required_rules": ["DEGRADED_ZERO_SBOM_HANDLED"],
+  "forbidden_rules": ["CRASH"],
+  "runtime_assertions": {
+    "forbid_silent_skip": true,
+    "zero_footprint_sha256": true
+  },
+  "security_invariants": ["missing_optional_sbom_reported_honestly"]
+}

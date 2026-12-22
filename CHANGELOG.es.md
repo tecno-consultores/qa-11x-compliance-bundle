@@ -9,6 +9,10 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 
 ## [Unreleased]
 
+### Seguridad, Mutación y Laboratorio (Remediación Auditoría 2026-12-22)
+- **Tope de Extracción en Streaming y Escaneo de Privacidad (`CON-16`):** Aplicada extracción en chunks de 64 KiB con tope estricto en `_verify_archive.py` y decodificación UTF-8 fail-closed + escaneo `SEC-06` sobre `bundle-manifest.json` y `.cosign.bundle` en `_verify_bundle.py`, más verificación Cosign fail-closed en `tests/lab/verify_lab.py`.
+- **L08, Gobernanza y `QA-LAB-11X-STD`:** Ampliado `[tool.mutmut]`, añadidos `.agents/boundaries.json`, `scripts/actualizar-grafos-graphify.sh` y laboratorio `QA-LAB-11X-STD` de 5 escenarios (`tests/lab/run-lab.py --json`, incluyendo bomba streaming, tar traversal y fugas SEC-06).
+
 ### Documentación y Empaquetado
 - **PPA Oficial en Vivo (`ppa:sinfallas/stuff`):** Documentada la instalación del paquete `.deb` firmado en vivo (`qa-11x-compliance-bundle` para Ubuntu 24.04 LTS `noble` y Ubuntu 26.04 LTS `resolute`) en `README.{md,es.md}` y añadido `ubuntu-26.04` en `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json`.
 

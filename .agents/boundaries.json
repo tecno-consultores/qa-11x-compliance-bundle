@@ -1,0 +1,17 @@
+{
+  "rules_sets": [
+    {
+      "kind": "forbidden",
+      "rules": [
+        {
+          "source": "src/compliance_bundle/_security.py",
+          "forbidden": ["src/compliance_bundle/cli.py", "src/compliance_bundle/archive.py"]
+        },
+        {
+          "source": "src/compliance_bundle/_models.py",
+          "forbidden": ["src/compliance_bundle/cli.py", "src/compliance_bundle/archive.py"]
+        }
+      ]
+    }
+  ]
+}

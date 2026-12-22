@@ -332,10 +332,13 @@ def _verify_mutants(work_root: Path, nominal_bundle: Path) -> None:
 
 
 def _verify_cosign_mutant(work_root: Path) -> None:
-    """Offline Cosign detached sidecar roundtrip + 1-byte tamper mutant (M49)."""
+    """Offline Cosign detached sidecar roundtrip + 1-byte tamper mutant (M49, fail-closed)."""
     cosign_bin = shutil.which("cosign")
-    if cosign_bin is None:
-        return
+    _require(
+        cosign_bin is not None,
+        "Cosign binary missing in PATH; silent skip is forbidden (CON-16)",
+    )
+    assert cosign_bin is not None
     from compliance_bundle._cosign import CosignVerifyOptions, sidecar_path_for
 
     key_dir = work_root / "lab-cosign-keys"

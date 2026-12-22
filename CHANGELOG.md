@@ -9,6 +9,10 @@ All notable changes to **qa-11x-compliance-bundle** are documented in this file 
 
 ## [Unreleased]
 
+### Security, Mutation & Laboratory (2026-12-22 Audit Remediation)
+- **Streaming Archive Cap & Privacy Scan (`CON-16`):** Enforced streaming 64 KiB chunk extraction cap in `_verify_archive.py` and fail-closed UTF-8 decoding + `SEC-06` privacy scanning on `bundle-manifest.json` and `.cosign.bundle` in `_verify_bundle.py`, plus fail-closed Cosign verification in `tests/lab/verify_lab.py`.
+- **L08, Governance & `QA-LAB-11X-STD`:** Expanded `[tool.mutmut]` scope, added `.agents/boundaries.json`, `scripts/actualizar-grafos-graphify.sh`, and 5-scenario `QA-LAB-11X-STD` runner (`tests/lab/run-lab.py --json`, including streaming bomb + tar traversal + SEC-06 leak traps).
+
 ### Documentation & Packaging
 - **Live Launchpad.net PPA (`ppa:sinfallas/stuff`):** Documented live signed `.deb` installation (`qa-11x-compliance-bundle` for Ubuntu 24.04 LTS `noble` and Ubuntu 26.04 LTS `resolute`) in `README.{md,es.md}` and added `ubuntu-26.04` to `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json`.
 

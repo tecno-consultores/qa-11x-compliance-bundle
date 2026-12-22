@@ -579,3 +579,46 @@ def test_mandate5_compact_bounded_ansi_free_cli_json(
     full_doc = json.loads(capsys.readouterr().out.strip())
     assert "truncated" not in full_doc
     assert len(full_doc["errors"]) == 35
+
+
+def test_con16_streaming_gzip_bomb_non_utf8_and_manifest_privacy_fail_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CON-16: Streaming archive cap, non-UTF-8 fail-closed, and manifest/.cosign.bundle SEC-06."""
+    from compliance_bundle import _verify_archive
+
+    monkeypatch.setattr(_verify_archive, "MAX_ARCHIVE_BYTES", 128 * 1024)
+    bomb_arc = tmp_path / "bomb.tar.gz"
+    with tarfile.open(bomb_arc, mode="w:gz") as tar:
+        payload = b"\x00" * (256 * 1024)
+        info = tarfile.TarInfo(name="bomb.json")
+        info.size = len(payload)
+        tar.addfile(info, io.BytesIO(payload))
+    res_bomb = verify_bundle(bomb_arc)
+    assert res_bomb.valid is False
+    assert "exceeds maximum allowed uncompressed size" in "\n".join(res_bomb.errors)
+
+    repo = create_nominal_repo(tmp_path / "repo-con16")
+    bundle = tmp_path / "bundle-con16"
+    build_bundle(
+        BuildOptions(
+            repo=repo,
+            output=bundle,
+            timestamp=FIXED_TS,
+            attestation_key=FAKE_ATTESTATION_KEY,
+        )
+    )
+    bad_utf8 = bundle / "oscal-assessment-results.json"
+    orig_oscal = bad_utf8.read_bytes()
+    bad_utf8.write_bytes(b"\xff\xfe\xfd invalid utf8")
+    res_utf8 = verify_bundle(bundle)
+    assert res_utf8.valid is False
+    assert "Non-UTF-8" in "\n".join(res_utf8.errors)
+    bad_utf8.write_bytes(orig_oscal)
+
+    sidecar = bundle / "bundle-manifest.json.cosign.bundle"
+    sidecar.write_text('{"note":"ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456"}\n', encoding="utf-8")
+    res_sidecar = verify_bundle(bundle)
+    assert res_sidecar.valid is False
+    assert "SEC-06" in "\n".join(res_sidecar.errors)
