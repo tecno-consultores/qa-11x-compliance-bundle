@@ -9,6 +9,9 @@ All notable changes to **qa-11x-compliance-bundle** are documented in this file 
 
 ## [Unreleased]
 
+### Fixed
+- **CI Lint & BATS Coverage (`tests/lab/run-lab.py`, `Makefile`):** Refactored `_run_scenario` into a table-driven dispatcher (`CC <= 5`, `<= 100` chars), invoked `verify_lab.run_lab()` directly (eliminating `S603`), and excluded the shared dev AST builder `scripts/actualizar-grafos-graphify.sh` from `qa-bats` `kcov` denominator (`100.00%` coverage on `scripts/compliance-bundle.sh`).
+
 ## [1.2.2] - 2026-12-22
 
 ### Security, Mutation & Laboratory (2026-12-22 Audit Remediation)

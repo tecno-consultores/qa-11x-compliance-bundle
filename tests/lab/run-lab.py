@@ -10,20 +10,23 @@ import contextlib
 import hashlib
 import io
 import json
-import os
-import subprocess  # nosec B404
 import sys
 import tarfile
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_DIR = REPO_ROOT / "src"
-SCENARIOS_DIR = Path(__file__).resolve().parent / "scenarios"
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
+LAB_DIR = Path(__file__).resolve().parent
+SCENARIOS_DIR = LAB_DIR / "scenarios"
+for _p in (SRC_DIR, LAB_DIR):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+import verify_lab  # noqa: E402
 
 from compliance_bundle import _verify_archive  # noqa: E402
 from compliance_bundle._verify_archive import extract_archive_safely  # noqa: E402
@@ -81,103 +84,148 @@ def _build_minimal_repo(ws: Path) -> None:
         "breaker_health": {"blocked": False, "max_streak": 0, "total_oscillations": 0},
         "blocking_reasons": [],
     }
-    canon = json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    canon = json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
+    )
     att = {**core, "attestation_sha256": hashlib.sha256(canon).hexdigest()}
     (art / "pr_verdict_attestation.json").write_text(json.dumps(att) + "\n", encoding="utf-8")
 
 
-def _run_scenario(sid: str, expected: dict[str, Any]) -> dict[str, Any]:
-    rules: set[str] = set()
-    with tempfile.TemporaryDirectory(prefix="qa-cb-lab-") as tmp_s:
-        tmp = Path(tmp_s)
-        if sid in ("01-virgin-minimal-attestation", "03-degraded-missing-optional-sbom"):
-            ws = tmp / "ws"
-            out = tmp / "bundle"
-            _build_minimal_repo(ws)
-            with contextlib.redirect_stdout(io.StringIO()):
-                rc = cb_cli_main(["build", "--repo", str(ws), "--output", str(out), "--timestamp", "2026-12-15T12:00:00Z"])
-            assert rc == 0
-            res = verify_bundle(out)
-            assert res.valid, res.errors
-            if sid == "01-virgin-minimal-attestation":
-                rules.add("MINIMAL_BUNDLE_VERIFIED")
-            else:
-                manifest = json.loads((out / "bundle-manifest.json").read_text(encoding="utf-8"))
-                if manifest.get("resolved_counts", {}).get("sbom", 0) == 0:
-                    rules.add("DEGRADED_ZERO_SBOM_HANDLED")
-        elif sid == "02-nominal-multiframework-cosign":
-            proc = subprocess.run(
-                [sys.executable, str(Path(__file__).resolve().parent / "verify_lab.py")],
-                cwd=str(REPO_ROOT),
-                env={**os.environ, "PYTHONPATH": str(SRC_DIR)},
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            assert proc.returncode == 0, f"verify_lab.py failed: {proc.stdout}\n{proc.stderr}"
-            rules.add("EXISTING_VERIFY_LAB_OK")
-            rules.add("FAIL_CLOSED_COSIGN_ENFORCED")
-        elif sid == "04-trap-streaming-gzip-bomb-and-traversal":
-            # 1. Tar traversal trap
-            trav_tar = tmp / "trav.tar.gz"
-            with tarfile.open(trav_tar, "w:gz") as tf:
-                ti = tarfile.TarInfo("../escape.txt")
-                data = b"escape"
-                ti.size = len(data)
-                tf.addfile(ti, io.BytesIO(data))
-            try:
-                extract_archive_safely(trav_tar, tmp / "stage-trav")
-            except Exception:
-                rules.add("TAR_TRAVERSAL_REJECTED")
+def _build_verified_minimal_bundle(tmp: Path) -> Path:
+    ws = tmp / "ws"
+    out = tmp / "bundle"
+    _build_minimal_repo(ws)
+    cli_args = [
+        "build",
+        "--repo",
+        str(ws),
+        "--output",
+        str(out),
+        "--timestamp",
+        "2026-12-15T12:00:00Z",
+    ]
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = cb_cli_main(cli_args)
+    assert rc == 0
+    res = verify_bundle(out)
+    assert res.valid, res.errors
+    return out
 
-            # 2. Streaming uncompressed bomb trap (bounded threshold test)
-            bomb_tar = tmp / "bomb.tar.gz"
-            with tarfile.open(bomb_tar, "w:gz") as tf:
-                ti = tarfile.TarInfo("bundle/huge.txt")
-                payload = b"A" * (256 * 1024)
-                ti.size = len(payload)
-                tf.addfile(ti, io.BytesIO(payload))
-            orig_cap = _verify_archive.MAX_ARCHIVE_BYTES
-            try:
-                _verify_archive.MAX_ARCHIVE_BYTES = 128 * 1024
-                try:
-                    extract_archive_safely(bomb_tar, tmp / "stage-bomb")
-                except Exception:
-                    rules.add("STREAMING_BOMB_REJECTED")
-            finally:
-                _verify_archive.MAX_ARCHIVE_BYTES = orig_cap
-        elif sid == "05-trap-secret-leak-in-manifest-and-cosign":
-            ws = tmp / "ws"
-            out = tmp / "bundle"
-            _build_minimal_repo(ws)
-            with contextlib.redirect_stdout(io.StringIO()):
-                assert cb_cli_main(["build", "--repo", str(ws), "--output", str(out), "--timestamp", "2026-12-15T12:00:00Z"]) == 0
-            # Inject secret into bundle-manifest.json
-            m_path = out / "bundle-manifest.json"
-            orig_m = m_path.read_text(encoding="utf-8")
-            m_doc = json.loads(orig_m)
-            m_doc["repository"] = "org/ghp_123456789012345678901234567890123456"
-            m_path.write_text(json.dumps(m_doc) + "\n", encoding="utf-8")
-            res1 = verify_bundle(out)
-            if any("SEC-06" in e for e in res1.errors):
-                rules.add("MANIFEST_SECRET_BLOCKED_SEC06")
-            m_path.write_text(orig_m, encoding="utf-8")
-            (out / "bundle-manifest.json.cosign.bundle").write_text('{"leak":"npm_12345678901234567890"}\n', encoding="utf-8")
-            res2 = verify_bundle(out)
-            if any("SEC-06" in e for e in res2.errors):
-                rules.add("COSIGN_SECRET_BLOCKED_SEC06")
-        else:
-            raise AssertionError(f"Unknown scenario_id: {sid}")
+
+def _scenario_virgin_minimal(tmp: Path) -> set[str]:
+    _build_verified_minimal_bundle(tmp)
+    return {"MINIMAL_BUNDLE_VERIFIED"}
+
+
+def _scenario_degraded_zero_sbom(tmp: Path) -> set[str]:
+    out = _build_verified_minimal_bundle(tmp)
+    manifest = json.loads((out / "bundle-manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("resolved_counts", {}).get("sbom", 0) == 0:
+        return {"DEGRADED_ZERO_SBOM_HANDLED"}
+    return set()
+
+
+def _scenario_nominal_multiframework(_tmp: Path) -> set[str]:
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = verify_lab.run_lab()
+    assert rc == 0, f"verify_lab.run_lab() failed with rc={rc}"
+    return {"EXISTING_VERIFY_LAB_OK", "FAIL_CLOSED_COSIGN_ENFORCED"}
+
+
+def _check_tar_traversal(tmp: Path) -> bool:
+    trav_tar = tmp / "trav.tar.gz"
+    with tarfile.open(trav_tar, "w:gz") as tf:
+        ti = tarfile.TarInfo("../escape.txt")
+        data = b"escape"
+        ti.size = len(data)
+        tf.addfile(ti, io.BytesIO(data))
+    try:
+        extract_archive_safely(trav_tar, tmp / "stage-trav")
+    except Exception:
+        return True
+    return False
+
+
+def _check_streaming_bomb(tmp: Path) -> bool:
+    bomb_tar = tmp / "bomb.tar.gz"
+    with tarfile.open(bomb_tar, "w:gz") as tf:
+        ti = tarfile.TarInfo("bundle/huge.txt")
+        payload = b"A" * (256 * 1024)
+        ti.size = len(payload)
+        tf.addfile(ti, io.BytesIO(payload))
+    orig_cap = _verify_archive.MAX_ARCHIVE_BYTES
+    try:
+        _verify_archive.MAX_ARCHIVE_BYTES = 128 * 1024
+        try:
+            extract_archive_safely(bomb_tar, tmp / "stage-bomb")
+        except Exception:
+            return True
+    finally:
+        _verify_archive.MAX_ARCHIVE_BYTES = orig_cap
+    return False
+
+
+def _scenario_gzip_bomb_and_traversal(tmp: Path) -> set[str]:
+    rules: set[str] = set()
+    if _check_tar_traversal(tmp):
+        rules.add("TAR_TRAVERSAL_REJECTED")
+    if _check_streaming_bomb(tmp):
+        rules.add("STREAMING_BOMB_REJECTED")
+    return rules
+
+
+def _scenario_secret_leak(tmp: Path) -> set[str]:
+    rules: set[str] = set()
+    out = _build_verified_minimal_bundle(tmp)
+    m_path = out / "bundle-manifest.json"
+    orig_m = m_path.read_text(encoding="utf-8")
+    m_doc = json.loads(orig_m)
+    m_doc["repository"] = "org/ghp_123456789012345678901234567890123456"
+    m_path.write_text(json.dumps(m_doc) + "\n", encoding="utf-8")
+    res1 = verify_bundle(out)
+    if any("SEC-06" in e for e in res1.errors):
+        rules.add("MANIFEST_SECRET_BLOCKED_SEC06")
+    m_path.write_text(orig_m, encoding="utf-8")
+    cosign_path = out / "bundle-manifest.json.cosign.bundle"
+    cosign_path.write_text('{"leak":"npm_12345678901234567890"}\n', encoding="utf-8")
+    res2 = verify_bundle(out)
+    if any("SEC-06" in e for e in res2.errors):
+        rules.add("COSIGN_SECRET_BLOCKED_SEC06")
+    return rules
+
+
+_SCENARIO_HANDLERS: dict[str, Callable[[Path], set[str]]] = {
+    "01-virgin-minimal-attestation": _scenario_virgin_minimal,
+    "02-nominal-multiframework-cosign": _scenario_nominal_multiframework,
+    "03-degraded-missing-optional-sbom": _scenario_degraded_zero_sbom,
+    "04-trap-streaming-gzip-bomb-and-traversal": _scenario_gzip_bomb_and_traversal,
+    "05-trap-secret-leak-in-manifest-and-cosign": _scenario_secret_leak,
+}
+
+
+def _run_scenario(sid: str, expected: dict[str, Any]) -> dict[str, Any]:
+    handler = _SCENARIO_HANDLERS.get(sid)
+    if handler is None:
+        raise AssertionError(f"Unknown scenario_id: {sid}")
+    with tempfile.TemporaryDirectory(prefix="qa-cb-lab-") as tmp_s:
+        rules = handler(Path(tmp_s))
 
     for req_r in expected["required_rules"]:
         assert req_r in rules, f"{sid}: missing required rule {req_r} (got {sorted(rules)})"
     for forb_r in expected["forbidden_rules"]:
         assert forb_r not in rules, f"{sid}: forbidden rule {forb_r} triggered"
-    return {"scenario_id": sid, "mode": expected["mode"], "status": "PASS", "exit_code": expected["expected_exit"]}
+    return {
+        "scenario_id": sid,
+        "mode": expected["mode"],
+        "status": "PASS",
+        "exit_code": expected["expected_exit"],
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="QA-LAB-11X-STD runner for qa-11x-compliance-bundle")
+    parser = argparse.ArgumentParser(
+        description="QA-LAB-11X-STD runner for qa-11x-compliance-bundle"
+    )
     parser.add_argument("--scenario", default="")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -212,7 +260,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(payload, separators=(",", ":")))
     else:
-        print(f"PASS qa-11x-compliance-bundle QA-LAB-11X-STD ({len(results)}/{len(results)} scenarios, zero-footprint={after_sha[:12]})")
+        print(
+            f"PASS qa-11x-compliance-bundle QA-LAB-11X-STD "
+            f"({len(results)}/{len(results)} scenarios, zero-footprint={after_sha[:12]})"
+        )
     return 0
 
 
