@@ -9,8 +9,10 @@ Todos los cambios notables en **qa-11x-compliance-bundle** se documentan en este
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-24
+
 ### Corregido
-- **Lint CI y Cobertura BATS (`tests/lab/run-lab.py`, `Makefile`):** Refactorizado `_run_scenario` a despacho dirigido por tabla (`CC <= 5`, `<= 100` caracteres), invocado `verify_lab.run_lab()` directamente (eliminando `S603`), y excluido el helper auxiliar compartido `scripts/actualizar-grafos-graphify.sh` del denominador `kcov` en `qa-bats` (`100.00%` de cobertura en `scripts/compliance-bundle.sh`).
+- **Lint CI, Cobertura BATS y Sincronización de Gobernanza (`tests/lab/run-lab.py`, `Makefile`, `MANIFEST.json`, `ROADMAP.{md,es.md}`):** Refactorizado `_run_scenario` a despacho dirigido por tabla (`CC <= 5`, `<= 100` caracteres), invocado `verify_lab.run_lab()` directamente (eliminando `S603`), excluido el helper auxiliar compartido `scripts/actualizar-grafos-graphify.sh` del denominador `kcov` en `qa-bats` (`100.00%` de cobertura en `scripts/compliance-bundle.sh`), actualizado `MANIFEST.json` de Launchpad a `1.2.3-1` y sincronizado `ROADMAP.{md,es.md}`.
 
 ## [1.2.2] - 2026-12-22
 

@@ -12,13 +12,13 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A — Standard QA-11X):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que mantenedores y agentes IA vean prioridades vigentes sin ruido histórico.
 > 2. Cuando un hito alcanza `100%`, sus entregables se resumen bajo `## [Unreleased]` en [`CHANGELOG.es.md`](CHANGELOG.es.md) (con espejo en `CHANGELOG.md`) y se gradúa fuera de `ROADMAP.{md,es.md}`.
-> 3. **Historial Entregado (`v0.1.0–v1.2.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
+> 3. **Historial Entregado (`v0.1.0–v1.2.3`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
 
 ---
 
 ## 📊 Hitos Activos y Planificados
 
-> _No hay hitos activos ni planificados en cola actualmente (`v0.1.0–v1.2.0` entregados, incluyendo OSCAL multi-framework de Ola 4 y sidecars separados Cosign v3 offline de Ola 5; consulta [`CHANGELOG.es.md`](CHANGELOG.es.md) y [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem))._
+> _No hay hitos activos ni planificados en cola actualmente (`v0.1.0–v1.2.3` entregados, incluyendo OSCAL multi-framework de Ola 4, sidecars separados Cosign v3 offline de Ola 5, manifiesto de payload para Launchpad.net PPA y endurecimiento `QA-LAB-11X-STD`; consulta [`CHANGELOG.es.md`](CHANGELOG.es.md) y [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem))._
 
 ---
 
@@ -58,5 +58,5 @@
 - **SDK `compliance-trestle`, logs públicos online Sigstore/Rekor y generación de POA&M OSCAL:** Descartado para preservar stdlib puro Python 3.15 (`dependencies = []`), ejecución `100%` offline (`--network none`) y cero sobrecarga operativa de SaaS o logs públicos.
 - **Formatos propietarios GRC no estandarizados:** Descartado; `control_catalog.py` emite mapeos deterministas en stdlib puro estrictamente para controles verificados DISA ASD STIG V6R5, OWASP ASVS 5.0, ISO/IEC 27001:2022, AICPA SOC 2 TSC, EU CRA y EU DORA.
 - **Empaquetar, subir o incrustar código fuente o fragmentos crudos de código:** Vetado permanentemente por los invariantes de privacidad QA-11X (`SEC-06`) y verificado por mutantes adversarios en `tests/lab/`.
-- **Subidas a plataformas GRC en la nube, empaquetado PyPI, publicación remota en CI o `git push` automático:** Vetado permanentemente por `QA-GIT-GATE-01`; todos los paquetes de evidencia y `.deb` opcionales `Architecture: all` permanecen como artefactos construidos localmente bajo control del operador.
+- **Subidas a plataformas GRC en la nube, empaquetado PyPI, publicación remota en CI, `.deb` construidos por IA o `git push` automático:** Vetado permanentemente por `QA-GIT-GATE-01`; los paquetes de evidencia permanecen locales y la distribución Debian/Ubuntu entrega únicamente payloads limpios verificados + `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` para construcción manual del operador en Launchpad.net (`ppa:sinfallas/stuff`).
 - **Repositorio separado `qa-11x-compliance-bundle-lab`:** Descartado permanentemente; todos los fixtures de dominio y mutantes negativos viven en `tests/lab/`.

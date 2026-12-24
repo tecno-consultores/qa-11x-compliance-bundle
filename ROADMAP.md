@@ -12,13 +12,13 @@
 > **LIVING ROADMAP POLICY (Pattern A — Standard QA-11X):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so maintainers and AI agents see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize deliverables under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) (and mirror in `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}`.
-> 3. **Delivered History (`v0.1.0–v1.2.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
+> 3. **Delivered History (`v0.1.0–v1.2.3`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
 
 ---
 
 ## 📊 Active & Planned Milestones
 
-> _No active or planned milestones are currently queued (`v0.1.0–v1.2.0` delivered, including Wave 4 multi-framework OSCAL and Wave 5 offline Cosign v3 detached sidecars; see [`CHANGELOG.md`](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem))._
+> _No active or planned milestones are currently queued (`v0.1.0–v1.2.3` delivered, including Wave 4 multi-framework OSCAL, Wave 5 offline Cosign v3 detached sidecars, Launchpad.net PPA payload manifest, and `QA-LAB-11X-STD` hardening; see [`CHANGELOG.md`](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem))._
 
 ---
 
@@ -58,5 +58,5 @@
 - **`compliance-trestle` SDK, online Sigstore/Rekor transparency logs & OSCAL POA&M generation:** Rejected to preserve pure Python 3.15 stdlib (`dependencies = []`), `100%` offline execution (`--network none`), and zero external SaaS/transparency-log operational bloat.
 - **Unmapped third-party GRC vendor formats:** Rejected; `control_catalog.py` emits deterministic pure-stdlib mappings strictly for verified DISA ASD STIG V6R5, OWASP ASVS 5.0, ISO/IEC 27001:2022, AICPA SOC 2 TSC, EU CRA, and EU DORA controls.
 - **Bundling, uploading, or embedding source code or raw code snippets:** Permanently vetoed by QA-11X privacy invariants (`SEC-06`) and verified by adversarial mutants in `tests/lab/`.
-- **Cloud GRC uploads, PyPI packaging, remote CI publishing, or auto-`git push`:** Permanently vetoed by `QA-GIT-GATE-01`; all bundles and optional `Architecture: all` `.deb` packages remain locally built artifacts under operator control.
+- **Cloud GRC uploads, PyPI packaging, remote CI publishing, AI-built `.deb` packages, or auto-`git push`:** Permanently vetoed by `QA-GIT-GATE-01`; all bundles remain local operator artifacts and Debian/Ubuntu packaging delivers verified clean payloads plus `packaging/deb-payloads/qa-11x-compliance-bundle/MANIFEST.json` for manual operator builds on Launchpad.net (`ppa:sinfallas/stuff`).
 - **Separate `qa-11x-compliance-bundle-lab` repository:** Permanently rejected; all domain fixtures and negative mutants live inside `tests/lab/`.
