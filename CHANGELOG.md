@@ -9,6 +9,9 @@ All notable changes to **qa-11x-compliance-bundle** are documented in this file 
 
 ## [Unreleased]
 
+### Changed
+- **Shared Graphify AST Builder Sync (`scripts/actualizar-grafos-graphify.sh`):** Synced canonical AST builder with `qa-testing-blueprints` (`*.astro`/`*.razor`/`*.cshtml` freshness tracking and `.astro`/`.react-router`/`.tanstack` cache exclusions).
+
 ## [1.2.3] - 2026-12-24
 
 ### Fixed
