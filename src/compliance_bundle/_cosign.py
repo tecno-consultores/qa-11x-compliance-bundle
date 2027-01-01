@@ -23,6 +23,7 @@ from compliance_bundle._security import (
 
 COSIGN_SIDECAR_SUFFIX = ".cosign.bundle"
 COSIGN_BIN_ENV = "QA11X_COSIGN_BIN"
+COSIGN_TIMEOUT_SECONDS = 60
 PROVENANCE_NAME = "provenance.intoto.jsonl"
 MANIFEST_NAME = "bundle-manifest.json"
 COSIGN_TARGET_FILES: tuple[str, ...] = (PROVENANCE_NAME, MANIFEST_NAME)
@@ -55,6 +56,10 @@ def _resolve_cosign_binary() -> str:
         raise ComplianceBundleError(
             "[QA-COSIGN-NO-BIN] 'cosign' binary not found on PATH "
             "(run inside pinned sinfallas/base-python-uv:3.15)."
+        )
+    if not Path(resolved).name.startswith("cosign"):
+        raise ComplianceBundleError(
+            f"[QA-COSIGN-INVALID-BIN] Untrusted {COSIGN_BIN_ENV} executable rejected: {candidate!r}"
         )
     return resolved
 
@@ -90,18 +95,29 @@ def assert_private_key_safe(key_path: Path, forbidden_roots: tuple[Path, ...]) -
     return resolved
 
 
+def _redact_cosign_pass(text: str, env: dict[str, str]) -> str:
+    secret = env.get("COSIGN_PASSWORD", "")
+    if secret and secret in text:
+        return text.replace(secret, "[REDACTED]")
+    return text
+
+
 def _run_cosign_cmd(args: list[str], extra_env: dict[str, str] | None = None) -> tuple[int, str]:
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
-    proc = subprocess.run(  # noqa: S603  # nosec B603
-        args,
-        capture_output=True,
-        text=True,
-        check=False,
-        env=env,
-    )
-    msg = redact_text((proc.stderr or proc.stdout).strip())
+    try:
+        proc = subprocess.run(  # noqa: S603  # nosec B603
+            args,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+            timeout=COSIGN_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return 124, f"cosign timed out after {COSIGN_TIMEOUT_SECONDS}s"
+    msg = redact_text(_redact_cosign_pass((proc.stderr or proc.stdout).strip(), env))
     return proc.returncode, msg
 
 
@@ -135,6 +151,7 @@ def _invoke_cosign_sign_blob(artifact: Path, key_path: Path, cosign_bin: str) ->
             str(cfg_path),
             "--bundle",
             str(raw_bundle),
+            "--",
             str(artifact),
         ]
         pass_env = {"COSIGN_PASSWORD": os.environ.get("COSIGN_PASSWORD", "")}
@@ -189,6 +206,7 @@ def _verify_one_sidecar(bundle_dir: Path, name: str, pub_key: Path, cosign_bin: 
         "--bundle",
         str(sidecar_path),
         "--insecure-ignore-tlog=true",
+        "--",
         str(art_path),
     ]
     rc, detail = _run_cosign_cmd(cmd)

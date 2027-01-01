@@ -334,4 +334,33 @@ EOF
   assert_output --partial "QA-COSIGN-MISSING"
   run grep -F ":/keys/cosign.pub:ro" "${DOCKER_LOG_FILE}"
   assert_success
+
+  # Ola 3 hardening: subcommand --help, --limit/--full forwarding, symlink rejections
+  run bash "${SCRIPT}" build --help
+  assert_success
+  assert_output --partial "Usage:"
+  run bash "${SCRIPT}" verify --help
+  assert_success
+  assert_output --partial "Usage:"
+
+  local out_lim="${BATS_TEST_TMPDIR}/lim-out"
+  run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${out_lim}" --json
+  assert_success
+  run bash "${SCRIPT}" verify --bundle "${out_lim}" --json --limit 5 --full
+  assert_success
+
+  ln -s "${ext_key}" "${BATS_TEST_TMPDIR}/sym.key"
+  run bash "${SCRIPT}" build --repo "${sample_repo}" --output "${out_cs}" --cosign-key "${BATS_TEST_TMPDIR}/sym.key"
+  assert_failure
+  assert_output --partial "SEC-PATH-01"
+
+  ln -s "${ext_pub}" "${BATS_TEST_TMPDIR}/sym.pub"
+  run bash "${SCRIPT}" verify --bundle "${out_lim}" --cosign-pub "${BATS_TEST_TMPDIR}/sym.pub"
+  assert_failure
+  assert_output --partial "SEC-PATH-01"
+
+  ln -s "${out_lim}" "${BATS_TEST_TMPDIR}/sym-bundle"
+  run bash "${SCRIPT}" verify --bundle "${BATS_TEST_TMPDIR}/sym-bundle"
+  assert_failure
+  assert_output --partial "SEC-PATH-01"
 }

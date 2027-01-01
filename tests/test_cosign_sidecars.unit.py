@@ -267,3 +267,34 @@ def test_cosign_error_paths_and_security_guards(tmp_path: Path, monkeypatch: Any
     monkeypatch.setattr("compliance_bundle._cosign._run_cosign_cmd", _mut_cmd)
     with pytest.raises(ComplianceBundleError, match="I1"):
         sign_artifact_offline(art, ext_key, "cosign")
+
+
+def test_cosign_bin_guard_timeout_and_pass_redaction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reject untrusted QA11X_COSIGN_BIN, bound timeout, and redact COSIGN_PASSWORD."""
+    from compliance_bundle._cosign import _resolve_cosign_binary, _run_cosign_cmd
+
+    monkeypatch.setenv("QA11X_COSIGN_BIN", "sh")
+    with pytest.raises(ComplianceBundleError, match="QA-COSIGN-INVALID-BIN"):
+        _resolve_cosign_binary()
+    monkeypatch.delenv("QA11X_COSIGN_BIN", raising=False)
+
+    def _raise_timeout(*_a: object, **_k: object) -> object:
+        raise subprocess.TimeoutExpired(cmd=["cosign"], timeout=60)
+
+    monkeypatch.setattr(subprocess, "run", _raise_timeout)
+    rc, msg = _run_cosign_cmd(["cosign", "version"])
+    assert rc == 124
+    assert "timed out" in msg
+
+    class _Proc:
+        returncode = 1
+        stderr = "bad key secret-cb-pass failed"
+        stdout = ""
+
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: _Proc())
+    rc2, msg2 = _run_cosign_cmd(["cosign", "sign-blob"], {"COSIGN_PASSWORD": "secret-cb-pass"})
+    assert rc2 == 1
+    assert "secret-cb-pass" not in msg2
+    assert "[REDACTED]" in msg2

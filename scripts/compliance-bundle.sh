@@ -74,7 +74,10 @@ require_docker() {
 resolve_abs_dir() {
   local raw="$1"
   [ -d "${raw}" ] || die "Directory not found: ${raw}"
-  (cd "${raw}" && pwd)
+  local resolved
+  resolved="$(cd "${raw}" && pwd -P)"
+  [[ "${resolved}" != *:* ]] || die "Colon in path is not supported by Docker bind mounts: ${raw}"
+  printf '%s\n' "${resolved}"
 }
 
 run_python_container() {
@@ -117,6 +120,10 @@ cmd_build() {
 
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      -h | --help)
+        usage
+        return 0
+        ;;
       --repo)
         [ "$#" -ge 2 ] || die "--repo requires a directory path"
         repo="$2"
@@ -182,6 +189,7 @@ cmd_build() {
     cli_args+=(--frameworks "${frameworks}")
   fi
   if [ -n "${cosign_key}" ]; then
+    [ ! -L "${cosign_key}" ] || die "Symlink rejected for --cosign-key (SEC-PATH-01): ${cosign_key}"
     [ -f "${cosign_key}" ] || die "Cosign private key file not found: ${cosign_key}"
     local abs_key
     abs_key="$(readlink -f "${cosign_key}")"
@@ -214,9 +222,14 @@ cmd_verify() {
   local cosign_pub=""
   local require_cosign=0
   local json_mode=0
+  local json_extra=()
 
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      -h | --help)
+        usage
+        return 0
+        ;;
       --bundle)
         [ "$#" -ge 2 ] || die "--bundle requires a directory or archive path"
         bundle="$2"
@@ -239,6 +252,15 @@ cmd_verify() {
         json_mode=1
         shift
         ;;
+      --limit)
+        [ "$#" -ge 2 ] || die "--limit requires an integer value"
+        json_extra+=(--limit "$2")
+        shift 2
+        ;;
+      --full)
+        json_extra+=(--full)
+        shift
+        ;;
       *)
         die "Unknown option for verify: $1"
         ;;
@@ -246,6 +268,7 @@ cmd_verify() {
   done
 
   [ -n "${bundle}" ] || die "verify requires --bundle <dir|tar.gz>"
+  [ ! -L "${bundle}" ] || die "Symlink rejected for --bundle (SEC-PATH-01): ${bundle}"
   local mount_args=()
   local container_target
   if [ -d "${bundle}" ]; then
@@ -268,6 +291,7 @@ cmd_verify() {
     cli_args+=(--require-signature)
   fi
   if [ -n "${cosign_pub}" ]; then
+    [ ! -L "${cosign_pub}" ] || die "Symlink rejected for --cosign-pub (SEC-PATH-01): ${cosign_pub}"
     [ -f "${cosign_pub}" ] || die "Cosign public key file not found: ${cosign_pub}"
     local abs_pub
     abs_pub="$(readlink -f "${cosign_pub}")"
